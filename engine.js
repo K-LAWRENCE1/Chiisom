@@ -9,12 +9,99 @@
     tagline: "Practise like it's the real thing.",
     // Your WhatsApp in international digits only, no + and no spaces.
     // Leave empty and the WhatsApp buttons stay hidden until you set it.
-    whatsapp: "",
-    // Paystack PUBLIC key (starts pk_test_ or pk_live_). Leave the placeholder
-    // and the pay buttons will explain that payments are not switched on yet.
-    paystackKey: "pk_test_REPLACE_WITH_YOUR_PAYSTACK_PUBLIC_KEY",
+    whatsapp: "2348069564602",
+    // Where students send the transfer.
+    transfer: {
+      bank: "OPay",
+      number: "8069564602",
+      name: "EBUBE LAWRENCE AGHACHUKWU"
+    },
     prices: { month: 1500, term: 3000 },
-    freePerDay: 5
+    freeTotal: 40,
+    // Access codes you send after a transfer lands. Add or remove lines here.
+    // LW1M- = one month, LW3M- = three months. Never give the same code twice.
+    codes: {
+      "1ki55cm": 30,
+      "1ki9kic": 30,
+      "1kjvmdi": 30,
+      "1kkhyw7": 30,
+      "1kl4z9y": 30,
+      "1klz2wa": 30,
+      "1kmb2gb": 30,
+      "1ktjui4": 30,
+      "1kubu5e": 30,
+      "1kv2gzu": 30,
+      "1kvg8vj": 30,
+      "1kvh1yw": 30,
+      "1kvn9gy": 30,
+      "1kvrtzt": 30,
+      "1kvs7ij": 30,
+      "1kw9kzm": 30,
+      "1kwjjdj": 30,
+      "1kwtyfg": 30,
+      "1kx8xah": 30,
+      "1kxa2sr": 30,
+      "1kxa4qz": 30,
+      "1kxa4rh": 30,
+      "1kym8pf": 30,
+      "1kz7t2m": 30,
+      "1kza5q1": 30,
+      "1kze05v": 30,
+      "1kzx5yy": 30,
+      "1l1dmxg": 30,
+      "1l47zv4": 30,
+      "1l5idr0": 30,
+      "1l76fs5": 30,
+      "1l7gcyw": 30,
+      "1l7lgp1": 30,
+      "1l7pggw": 30,
+      "1l88v81": 30,
+      "1l8jrcb": 30,
+      "1l8tcwy": 30,
+      "1l9gvoq": 30,
+      "1l9h4sc": 30,
+      "1l9t75g": 30,
+      "19js04v": 90,
+      "19l7m99": 90,
+      "19lpz0r": 90,
+      "19lzzpw": 90,
+      "19m5cd2": 90,
+      "19mihz8": 90,
+      "19ml46p": 90,
+      "19mswzy": 90,
+      "19mrhkn": 90,
+      "19nvemw": 90,
+      "19o19h7": 90,
+      "19tx3lh": 90,
+      "19uhvtn": 90,
+      "19vic5d": 90,
+      "19wp6x5": 90,
+      "19x96vn": 90,
+      "19xvanz": 90,
+      "19ytpkx": 90,
+      "19zdv5a": 90,
+      "1a07az8": 90,
+      "1a0y6dv": 90,
+      "1a0yvwb": 90,
+      "1a1clw4": 90,
+      "1a290ib": 90,
+      "1a2zoo4": 90,
+      "1a5ig9x": 90,
+      "1a5mcgi": 90,
+      "1a5v8mq": 90,
+      "1a6j75v": 90,
+      "1a6x86v": 90,
+      "1a7516e": 90,
+      "1a7k39n": 90,
+      "1a7k92v": 90,
+      "1a7peq8": 90,
+      "1a9dsl8": 90,
+      "1a9qyxj": 90,
+      "1aaflww": 90,
+      "1abs87q": 90,
+      "1abv5oe": 90,
+      "1abz226": 90
+    }
   };
 
   /* ─────────────────────────  EXAMS  ───────────────────────── */
@@ -72,19 +159,19 @@
   }
   function isPaid() { return !!getAccess(); }
 
-  function freeUsed(subjectId) {
+  /* Free questions are a one-time taster, 40 in total across every subject.
+     They do not reset, so the 40th answered question is where the paywall sits. */
+  function freeUsed() {
     var f = readJSON("pm_free", null);
-    if (!f || f.date !== todayKey()) return 0;
-    return (f.used && f.used[subjectId]) || 0;
+    return (f && f.used) || 0;
   }
-  function bumpFree(subjectId) {
-    var f = readJSON("pm_free", null);
-    if (!f || f.date !== todayKey()) f = { date: todayKey(), used: {} };
-    f.used[subjectId] = (f.used[subjectId] || 0) + 1;
+  function bumpFree() {
+    var f = readJSON("pm_free", null) || {};
+    f.used = (f.used || 0) + 1;
     writeJSON("pm_free", f);
   }
-  function freeLeft(subjectId) {
-    return Math.max(0, CONFIG.freePerDay - freeUsed(subjectId));
+  function freeLeft() {
+    return Math.max(0, CONFIG.freeTotal - freeUsed());
   }
 
   /* ─────────────────────────  helpers  ───────────────────────── */
@@ -110,55 +197,138 @@
   function bank() { return window.PM_BANK || {}; }
 
   /* ─────────────────────────  payments  ───────────────────────── */
-  function keyReady() {
-    return CONFIG.paystackKey && CONFIG.paystackKey.indexOf("REPLACE_WITH") === -1;
+  function naira(n) { return "\u20a6" + Number(n).toLocaleString("en-NG"); }
+
+  function planLabel(plan) { return plan === "term" ? "3 months" : "1 month"; }
+
+  function hashCode(s) {
+    var h = 5381;
+    for (var i = 0; i < s.length; i++) h = (((h << 5) + h) + s.charCodeAt(i)) >>> 0;
+    return h.toString(36);
   }
 
-  function loadPaystack(cb) {
-    if (window.PaystackPop) return cb();
-    var s = document.createElement("script");
-    s.src = "https://js.paystack.co/v1/inline.js";
-    s.onload = cb;
-    s.onerror = function () { alert("Could not reach the payment service. Check your connection and try again."); };
-    document.head.appendChild(s);
+  function normaliseCode(v) {
+    var c = String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+    return c.indexOf("LW") === 0 && c.length === 9 ? c.slice(0, 4) + "-" + c.slice(4) : c;
+  }
+
+  function redeem(rawCode) {
+    var code = normaliseCode(rawCode);
+    var days = CONFIG.codes[hashCode(code)];
+    if (!days) return { ok: false, why: "That code was not found. Check it and try again, or message us on WhatsApp." };
+    var existing = getAccess();
+    if (existing && existing.code === code) {
+      return { ok: false, why: "That code is already active on this device." };
+    }
+    writeJSON("pm_access", {
+      plan: days >= 90 ? "term" : "month",
+      code: code,
+      at: Date.now(),
+      exp: Date.now() + days * DAY
+    });
+    return { ok: true, days: days };
+  }
+
+  function transferHref(plan, paid) {
+    var amount = CONFIG.prices[plan || "month"];
+    var msg = paid
+      ? "Hi, I have sent " + naira(amount) + " for Learnence (" + planLabel(plan) + "). Here is my proof:"
+      : "Hi, I want to pay for Learnence (" + naira(amount) + " for " + planLabel(plan) + ").";
+    return "https://wa.me/" + CONFIG.whatsapp + "?text=" + encodeURIComponent(msg);
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).catch(function () {});
+      return true;
+    }
+    var t = document.createElement("textarea");
+    t.value = text;
+    document.body.appendChild(t);
+    t.select();
+    var done = false;
+    try { done = document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(t);
+    return done;
   }
 
   function pay(plan) {
+    var t = CONFIG.transfer;
     var amount = CONFIG.prices[plan];
-    var label = plan === "term" ? "Learnence — 3 months" : "Learnence — 1 month";
+    var old = document.getElementById("pmPay");
+    if (old) old.parentNode.removeChild(old);
 
-    if (!keyReady()) {
-      modal(
-        "Payments not switched on yet",
-        "This site still has a placeholder Paystack key, so no money can be taken. Add your public key in engine.js and the pay buttons will start working."
-      );
-      return;
-    }
+    var m = el("div", "modal show");
+    m.id = "pmPay";
 
-    loadPaystack(function () {
-      var handler = window.PaystackPop.setup({
-        key: CONFIG.paystackKey,
-        email: prompt("Email for your receipt:", "") || "",
-        amount: amount * 100,
-        currency: "NGN",
-        metadata: { custom_fields: [{ display_name: "Plan", variable_name: "plan", value: plan }] },
-        callback: function (response) {
-          var access = {
-            plan: plan,
-            ref: response.reference,
-            at: Date.now(),
-            exp: Date.now() + (plan === "term" ? 90 : 30) * DAY
-          };
-          writeJSON("pm_access", access);
-          modal(
-            "Payment received",
-            "Reference " + response.reference + ". Access is now open on this device. Keep that reference — we check it against the dashboard to verify your subscription."
-          );
-        },
-        onClose: function () { /* user closed the window; nothing to do */ }
-      });
-      handler.openIframe();
+    var box = el("div", "box");
+    var close = el("button", "x", "\u00d7");
+    close.type = "button";
+    close.onclick = function () { m.classList.remove("show"); };
+
+    box.appendChild(close);
+    box.appendChild(el("h3", null, "Pay " + naira(amount) + " by transfer"));
+    box.appendChild(el("p", null, "Send " + naira(amount) + " for " + planLabel(plan) +
+      " to the account below, then send your proof on WhatsApp. You get an access code back, paste it here and you are in."));
+
+    var rows = el("div", "payrows");
+    [["Bank", t.bank], ["Account number", t.number], ["Account name", t.name], ["Amount", naira(amount)]].forEach(function (r) {
+      var row = el("div", "payrow");
+      row.appendChild(el("span", "k", r[0]));
+      row.appendChild(el("strong", null, r[1]));
+      rows.appendChild(row);
     });
+    box.appendChild(rows);
+
+    var copy = el("button", "btn ghost wide", "Copy account number");
+    copy.type = "button";
+    copy.onclick = function () {
+      copyText(t.number);
+      copy.textContent = "Copied";
+    };
+    box.appendChild(copy);
+
+    var wa = el("a", "btn wide", "I have paid \u2014 send proof");
+    wa.href = transferHref(plan, true);
+    wa.target = "_blank";
+    wa.rel = "noopener";
+    box.appendChild(wa);
+
+    box.appendChild(el("p", "fine", "Already have a code? Paste it here."));
+
+    var form = el("div", "codeform");
+    var input = el("input");
+    input.type = "text";
+    input.placeholder = "LW1M-XXXXX";
+    input.setAttribute("autocapitalize", "characters");
+    input.spellcheck = false;
+    var go = el("button", "btn", "Unlock");
+    go.type = "button";
+    var note = el("p", "fine");
+
+    function attempt() {
+      var r = redeem(input.value);
+      if (r.ok) {
+        note.textContent = "Unlocked. " + r.days + " days of access is open on this device.";
+        note.className = "fine ok";
+        setTimeout(function () { location.href = "jamb.html"; }, 1200);
+      } else {
+        note.textContent = r.why;
+        note.className = "fine bad";
+      }
+    }
+    go.onclick = attempt;
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") attempt(); });
+
+    form.appendChild(input);
+    form.appendChild(go);
+    box.appendChild(form);
+    box.appendChild(note);
+
+    m.appendChild(box);
+    m.addEventListener("click", function (e) { if (e.target === m) m.classList.remove("show"); });
+    document.body.appendChild(m);
+    if (input.focus) input.focus();
   }
 
   function modal(title, body) {
@@ -191,7 +361,8 @@
       { href: "jamb.html", text: "JAMB", key: "jamb" },
       { href: "waec.html", text: "WAEC", key: "waec" },
       { href: "neco.html", text: "NECO", key: "neco" },
-      { href: "past-questions.html", text: "Practice papers", key: "papers", cls: "hide-sm" },
+      { href: "library.html", text: "Library", key: "library" },
+      { href: "past-questions.html", text: "Papers", key: "papers", cls: "hide-sm" },
       { href: "pricing.html", text: isPaid() ? "My access" : "Pricing", key: "pricing" }
     ];
     links.forEach(function (l) {
@@ -264,7 +435,7 @@
       if (!paid) {
         host.innerHTML =
           '<div class="quiz"><h2 class="sec">Timed papers are part of the subscription</h2>' +
-          '<p class="sec-sub">Free practice is ' + CONFIG.freePerDay + ' questions a day, one subject at a time. ' +
+          '<p class="sec-sub">You get ' + CONFIG.freeTotal + ' free questions in total, across every subject. ' +
           'A timed paper across subjects needs a plan.</p>' +
           '<div class="btn-row"><a class="btn" href="pricing.html">See plans</a>' +
           '<a class="btn ghost" href="practice.html?exam=' + examId + '&subject=' + subjectId + '">Practise free instead</a></div></div>';
@@ -285,9 +456,9 @@
 
     if (limit === 0) {
       host.innerHTML =
-        '<div class="quiz"><h2 class="sec">That is today\'s free practice</h2>' +
-        '<p class="sec-sub">You have used your ' + CONFIG.freePerDay + " free questions in " + subject.name +
-        " today. Subscribe to keep going without a limit.</p>" +
+        '<div class="quiz"><h2 class="sec">That is all 40 free questions used</h2>' +
+        '<p class="sec-sub">You have finished your ' + CONFIG.freeTotal + " free questions. " +
+        subject.name + " is waiting behind a plan, along with the rest of the bank and every explanation.</p>" +
         '<div class="btn-row"><a class="btn" href="pricing.html">See plans</a>' +
         '<a class="btn ghost" href="' + examId + '.html">Try another subject</a></div></div>';
       return;
@@ -312,6 +483,22 @@
       }, 1000);
     }
 
+    var speechOK = ("speechSynthesis" in window) && ("SpeechSynthesisUtterance" in window);
+
+    function speakItem(item) {
+      if (!speechOK) { modal("Reading out is not available here", "This browser cannot read questions aloud. Chrome, Safari and Edge on a phone all can."); return; }
+      window.speechSynthesis.cancel();
+      var parts = [item.q];
+      item.o.forEach(function (text, i) { parts.push("Option " + "ABCD".charAt(i) + ". " + text); });
+      var u = new window.SpeechSynthesisUtterance(parts.join(". "));
+      u.lang = "en-NG";
+      u.rate = 0.95;
+      window.speechSynthesis.speak(u);
+    }
+    function stopSpeaking() {
+      if (speechOK) window.speechSynthesis.cancel();
+    }
+
     function render() {
       host.innerHTML = "";
       var card = el("div", "quiz");
@@ -325,19 +512,26 @@
         pill.id = "pmTimer";
       } else {
         pill = el("span", "pill" + (paid ? "" : " timer"),
-          paid ? subject.name : "Free · " + Math.max(0, limit - state.idx) + " left today");
+          paid ? subject.name : "Free · " + freeLeft() + " left");
       }
       top.appendChild(pill);
       card.appendChild(top);
 
       var bar = el("div", "bar");
       var fill = el("i");
-      fill.style.width = Math.round(((state.idx) / list.length) * 100) + "%";
+      fill.style.width = Math.round((state.idx / list.length) * 100) + "%";
       bar.appendChild(fill);
       card.appendChild(bar);
 
       var item = list[state.idx];
       card.appendChild(el("p", "q-text", item.q));
+
+      if (speechOK) {
+        var spk = el("button", "speak", "Read question aloud");
+        spk.type = "button";
+        spk.onclick = function () { speakItem(item); };
+        card.appendChild(spk);
+      }
 
       var opts = el("ul", "opts");
       var picked = state.chosen[state.idx];
@@ -346,13 +540,11 @@
         var li = el("li");
         var btn = el("button", "opt");
         btn.type = "button";
-        var k = el("span", "k", "ABCD".charAt(i));
-        btn.appendChild(k);
+        btn.appendChild(el("span", "k", "ABCD".charAt(i)));
         btn.appendChild(el("span", null, text));
         if (picked != null) {
           btn.disabled = true;
-          if (i === item.a) btn.classList.add("right");
-          else if (i === picked) btn.classList.add("wrong");
+          if (i === picked) btn.classList.add("picked");
         } else {
           btn.onclick = function () { choose(i); };
         }
@@ -362,11 +554,11 @@
       card.appendChild(opts);
 
       if (picked != null) {
-        if (paid) card.appendChild(el("p", "explain", item.e));
-        else card.appendChild(el("p", "locked", "The explanation is part of the subscription. Subscribe to see the working for every question."));
-        var next = el("button", "btn", state.idx === list.length - 1 ? "See my score" : "Next question");
+        card.appendChild(el("p", "fine", "Answer locked in. No marks until the end, same as the real exam."));
+        var next = el("button", "btn", state.idx === list.length - 1 ? "Finish and mark my paper" : "Next question");
         next.type = "button";
         next.onclick = function () {
+          stopSpeaking();
           if (state.idx === list.length - 1) finish();
           else { state.idx++; render(); }
         };
@@ -381,23 +573,60 @@
       state.chosen[state.idx] = i;
       if (i === list[state.idx].a) state.score++;
       if (!paid) bumpFree(subjectId);
+      stopSpeaking();
       render();
     }
 
     function finish() {
       if (tick) { clearInterval(tick); tick = null; }
+      stopSpeaking();
       host.innerHTML = "";
       var card = el("div", "quiz");
-      var pct = Math.round((state.score / list.length) * 100);
+      var answered = state.chosen.filter(function (c) { return c != null; }).length;
+      var pct = answered ? Math.round((state.score / list.length) * 100) : 0;
       var res = el("div", "result");
       res.appendChild(el("div", "score", state.score + "/" + list.length));
-      res.appendChild(el("p", null, pct + "% correct in " + subject.name));
+      res.appendChild(el("p", null, pct + "% correct in " + subject.name +
+        (answered < list.length ? " · " + (list.length - answered) + " left blank" : "")));
       card.appendChild(res);
 
       var best = readJSON("pm_best", {});
       var key = examId + ":" + subjectId;
       if (!best[key] || pct > best[key]) { best[key] = pct; writeJSON("pm_best", best); }
       card.appendChild(el("p", "fine", "Best score on this device: " + best[key] + "%"));
+
+      card.appendChild(el("h2", "sec review-head", "Corrections"));
+
+      list.forEach(function (item, idx) {
+        var picked = state.chosen[idx];
+        var right = picked === item.a;
+        var box = el("div", "review" + (picked == null ? " blank" : right ? " good" : " bad"));
+
+        var head = el("div", "review-top");
+        head.appendChild(el("span", "review-n", "Q" + (idx + 1)));
+        head.appendChild(el("span", "review-mark", picked == null ? "No answer" : right ? "Correct" : "Wrong"));
+        box.appendChild(head);
+
+        box.appendChild(el("p", "review-q", item.q));
+
+        var yours = el("p", "review-a");
+        yours.appendChild(el("strong", null, "Your answer: "));
+        yours.appendChild(document.createTextNode(picked == null ? "none" : "ABCD".charAt(picked) + ". " + item.o[picked]));
+        box.appendChild(yours);
+
+        var correct = el("p", "review-a");
+        correct.appendChild(el("strong", null, "Correct answer: "));
+        correct.appendChild(document.createTextNode("ABCD".charAt(item.a) + ". " + item.o[item.a]));
+        box.appendChild(correct);
+
+        if (paid) {
+          box.appendChild(el("p", "explain", item.e));
+        } else {
+          box.appendChild(el("p", "locked", "The working for this one is part of the subscription."));
+        }
+
+        card.appendChild(box);
+      });
 
       var row = el("div", "btn-row");
       var again = el("button", "btn", "Practise again");
@@ -418,6 +647,7 @@
         card.appendChild(up);
       }
       host.appendChild(card);
+      try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
     }
 
     render();
@@ -429,19 +659,49 @@
       btn.addEventListener("click", function () { pay(btn.getAttribute("data-pay")); });
     });
 
+    document.querySelectorAll("[data-wa-proof]").forEach(function (a) {
+      if (!CONFIG.whatsapp) return;
+      a.href = transferHref("month", true);
+      a.target = "_blank";
+      a.rel = "noopener";
+      a.style.display = "";
+    });
+
     var status = document.getElementById("accessStatus");
     if (status) {
       var acc = getAccess();
-      status.textContent = acc
-        ? "You have " + acc.plan + " access until " + new Date(acc.exp).toDateString() + " · ref " + acc.ref
-        : "You are on the free plan: " + CONFIG.freePerDay + " questions per subject per day, no explanations.";
+      status.innerHTML = "";
+      if (acc) {
+        var left = Math.ceil((acc.exp - Date.now()) / DAY);
+        status.textContent = "Access is open on this device \u2014 " + left + " days left (until " +
+          new Date(acc.exp).toDateString() + ").";
+      } else {
+        status.textContent = "You are on the free plan: " + freeLeft() + " of " + CONFIG.freeTotal + " free questions left.";
+      }
     }
 
-    var wa = document.querySelector("[data-wa]");
-    if (wa && CONFIG.whatsapp) {
-      wa.href = "https://wa.me/" + CONFIG.whatsapp + "?text=" +
-        encodeURIComponent("Hi, I paid for Learnence. My reference is: ");
-      wa.style.display = "";
+    var box = document.getElementById("codeBox");
+    if (box) {
+      if (isPaid()) {
+        box.style.display = "none";
+      } else {
+        var input = document.getElementById("codeInput");
+        var go = document.getElementById("codeBtn");
+        var note = document.getElementById("codeNote");
+        function attempt() {
+          var r = redeem(input.value);
+          if (r.ok) {
+            note.textContent = "Unlocked. " + r.days + " days of access is open on this device.";
+            note.className = "fine ok";
+            setTimeout(function () { location.reload(); }, 1200);
+          } else {
+            note.textContent = r.why;
+            note.className = "fine bad";
+          }
+        }
+        if (go) go.onclick = attempt;
+        if (input) input.addEventListener("keydown", function (e) { if (e.key === "Enter") attempt(); });
+      }
     }
   }
 

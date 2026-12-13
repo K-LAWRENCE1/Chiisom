@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Library — Learnence</title>
+<meta name="description" content="Read short, clear revision notes in every subject before you practise. Learnence library: Mathematics, English, Biology, Chemistry, Physics, Government and Economics.">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:image" content="og.png">
+<meta property="og:site_name" content="Learnence">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-head">
+  <div class="wrap">
+    <a class="brand" href="index.html"><img src="logo-mark.png" alt="" class="brand-mark"><span class="brand-text">Learnence</span><span class="brand-tag">JAMB · WAEC · NECO</span></a>
+    <nav class="site-nav" data-pm-nav data-page="library"></nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <span class="eyebrow">Library</span>
+      <h1>Read the topic first.</h1>
+      <p class="lede">Short notes per chapter, written the way the exam asks the question. Read it, then go and drill it in practice.</p>
+    </div>
+  </section>
+
+  <section class="block">
+    <div class="wrap">
+      <div class="shelf" id="shelf"></div>
+    </div>
+  </section>
+</main>
+
+<div class="reader" id="reader" aria-hidden="true">
+  <div class="reader-bar">
+    <button class="reader-close" type="button" id="readerClose">Close book</button>
+    <span class="reader-title" id="readerTitle"></span>
+  </div>
+  <div class="reader-body">
+    <nav class="reader-nav" id="readerNav"></nav>
+    <article class="reader-page" id="readerPage"></article>
+  </div>
+</div>
+
+<footer class="site">
+  <div class="wrap">
+    <div class="cols">
+      <div><strong>Learnence</strong>Practice for JAMB, WAEC and NECO, written for Nigerian students.</div>
+      <div><strong>Exams</strong><a href="jamb.html">JAMB</a><br><a href="waec.html">WAEC</a><br><a href="neco.html">NECO</a></div>
+      <div><strong>More</strong><a href="past-questions.html">Practice papers</a><br><a href="library.html">Library</a><br><a href="pricing.html">Pricing</a></div>
+    </div>
+    <div class="fine">© Learnence. Notes are written for this site, not copied from any published textbook.</div>
+  </div>
+</footer>
+
+<script src="bank.js"></script>
+<script src="books.js"></script>
+<script src="engine.js"></script>
+<script>
+(function () {
+  var shelf = document.getElementById("shelf");
+  var reader = document.getElementById("reader");
+  var page = document.getElementById("readerPage");
+  var nav = document.getElementById("readerNav");
+  var titleEl = document.getElementById("readerTitle");
+  var books = window.PM_BOOKS || [];
+  var current = null;
+
+  books.forEach(function (book) {
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "book";
+    btn.style.setProperty("--cover", book.colour);
+    btn.innerHTML =
+      '<span class="book-inner">' +
+        '<span class="book-face">' +
+          '<span class="book-kicker">' + book.level + "</span>" +
+          '<span class="book-name">' + book.title + "</span>" +
+          '<span class="book-count">' + book.chapters.length + " chapters</span>" +
+        "</span>" +
+      "</span>";
+    btn.addEventListener("click", function () { open(book, btn); });
+    shelf.appendChild(btn);
+  });
+
+  function open(book, btn) {
+    current = book;
+    btn.classList.add("opening");
+    setTimeout(function () {
+      reader.classList.add("show");
+      reader.setAttribute("aria-hidden", "false");
+      document.body.classList.add("reading");
+      titleEl.textContent = book.title;
+      nav.innerHTML = "";
+      book.chapters.forEach(function (ch, i) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "reader-tab";
+        b.textContent = ch.t;
+        b.addEventListener("click", function () { showChapter(book, i, b); });
+        nav.appendChild(b);
+      });
+      showChapter(book, 0, nav.firstChild);
+      btn.classList.remove("opening");
+    }, 320);
+  }
+
+  function showChapter(book, i, tab) {
+    Array.prototype.forEach.call(nav.children, function (t) { t.classList.remove("on"); });
+    if (tab) tab.classList.add("on");
+    var ch = book.chapters[i];
+    page.innerHTML = "";
+    var h = document.createElement("h2");
+    h.textContent = ch.t;
+    page.appendChild(h);
+    ch.body.forEach(function (p) { var el = document.createElement("p"); el.textContent = p; page.appendChild(el); });
+    page.scrollTop = 0;
+  }
+
+  document.getElementById("readerClose").addEventListener("click", function () {
+    reader.classList.remove("show");
+    reader.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("reading");
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") document.getElementById("readerClose").click();
+  });
+})();
+</script>
+</body>
+</html>
