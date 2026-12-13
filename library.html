@@ -87,9 +87,18 @@
 <div class="notes" id="notes" aria-hidden="true">
   <div class="notes-bar">
     <span class="notes-where" id="notesWhere"></span>
+    <button class="reader-close" type="button" id="notesCodeBtn">Save code</button>
     <button class="reader-close" type="button" id="notesClose">Close</button>
   </div>
   <div class="notes-body">
+    <div class="note-code" id="noteCode">
+      <p class="note-code-hint" id="noteCodeHint">Save this code somewhere safe — WhatsApp it to yourself. Paste it on another phone to bring every note back.</p>
+      <textarea id="noteCodeText" spellcheck="false" placeholder="Your code appears here — or paste a code you saved before."></textarea>
+      <div class="note-code-row">
+        <button class="btn" type="button" id="noteCodeCopy">Copy code</button>
+        <button class="btn ghost" type="button" id="noteCodeLoad">Load from code</button>
+      </div>
+    </div>
     <button class="note-add" type="button" id="noteAdd">+ Add note</button>
     <div class="note-fonts" id="noteFonts"></div>
     <div class="note-list" id="noteList"></div>
@@ -98,15 +107,23 @@
 
 <div class="board" id="board" aria-hidden="true">
   <div class="board-bar">
-    <div class="board-tools">
-      <button class="tool on" type="button" data-tool="pen">Pen</button>
-      <button class="tool" type="button" data-tool="pencil">Pencil</button>
-      <button class="tool" type="button" data-tool="eraser">Rubber</button>
+    <div class="board-head">
+      <button class="board-toggle" type="button" id="boardToggle" aria-expanded="false">
+        Tools <span class="caret">&#9662;</span>
+      </button>
+      <span class="board-hint" id="boardHint">Pen · Ink</span>
+      <div class="board-right">
+        <button class="reader-close" type="button" id="boardClean">Rub clean</button>
+        <button class="reader-close" type="button" id="boardClose">Done</button>
+      </div>
     </div>
-    <div class="board-colours" id="boardColours"></div>
-    <div class="board-right">
-      <button class="reader-close" type="button" id="boardClean">Rub clean</button>
-      <button class="reader-close" type="button" id="boardClose">Done</button>
+    <div class="board-drawer" id="boardDrawer">
+      <div class="board-tools">
+        <button class="tool on" type="button" data-tool="pen">Pen</button>
+        <button class="tool" type="button" data-tool="pencil">Pencil</button>
+        <button class="tool" type="button" data-tool="eraser">Rubber</button>
+      </div>
+      <div class="board-colours" id="boardColours"></div>
     </div>
   </div>
   <div class="board-paper">
@@ -750,13 +767,105 @@
     if (areas.length) areas[areas.length - 1].focus();
   });
 
-  /* ── the hands you can write your notes in ───────────────────── */
+  /* ── your notes as a code you can keep ─────────────────────────
+     There is no account server behind this site, so the code carries the
+     notes themselves: base64 of a small JSON. Send it to yourself, paste
+     it on another phone, and the notes come back. Nothing leaves the
+     device unless you send it. */
+  var codeBox = document.getElementById("noteCode");
+  var codeText = document.getElementById("noteCodeText");
+  var codeHint = document.getElementById("noteCodeHint");
+
+  function packNotes() {
+    var all = readJSONish(NOTES_KEY, {});
+    var slim = {};
+    Object.keys(all).forEach(function (k) {
+      var rows = all[k];
+      if (!Array.isArray(rows)) return;
+      var kept = rows.map(function (n) { return (n && n.text) || ""; })
+        .filter(function (t) { return t && t.trim(); });
+      if (kept.length) slim[k] = kept;
+    });
+    if (!Object.keys(slim).length) return "";
+    try {
+      return "LNC1." + btoa(unescape(encodeURIComponent(JSON.stringify({ v: 1, n: slim }))));
+    } catch (e) { return ""; }
+  }
+
+  function unpackNotes(code) {
+    var raw = String(code || "").replace(/\s+/g, "");
+    if (raw.indexOf("LNC1.") !== 0) return null;
+    try {
+      var data = JSON.parse(decodeURIComponent(escape(atob(raw.slice(5)))));
+      if (!data || typeof data !== "object" || !data.n || typeof data.n !== "object") return null;
+      return data.n;
+    } catch (e) { return null; }
+  }
+
+  document.getElementById("notesCodeBtn").addEventListener("click", function () {
+    var code = packNotes();
+    codeText.value = code;
+    codeHint.textContent = code
+      ? "This code holds every note on this device. Send it to yourself on WhatsApp so a cleared browser cannot take them."
+      : "No notes saved yet. Add a note first, then come back for the code.";
+    codeBox.classList.toggle("open", true);
+  });
+
+  document.getElementById("noteCodeCopy").addEventListener("click", function () {
+    if (!codeText.value) return;
+    codeText.select();
+    var copied = false;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        navigator.clipboard.writeText(codeText.value);
+        copied = true;
+      } catch (e) {}
+    }
+    if (!copied) {
+      try { copied = document.execCommand("copy"); } catch (e) {}
+    }
+    codeHint.textContent = copied ? "Copied. Keep it somewhere safe." : "Select the code and copy it yourself.";
+  });
+
+  document.getElementById("noteCodeLoad").addEventListener("click", function () {
+    var incoming = unpackNotes(codeText.value);
+    if (!incoming) {
+      codeHint.textContent = "That is not a Learnence note code. Copy the whole thing, starting with LNC1.";
+      return;
+    }
+    var all = readJSONish(NOTES_KEY, {});
+    var added = 0;
+    Object.keys(incoming).forEach(function (k) {
+      var mine = Array.isArray(all[k]) ? all[k] : [];
+      var list = incoming[k];
+      if (!Array.isArray(list)) return;
+      list.forEach(function (text) {
+        if (!text || !String(text).trim()) return;
+        var there = mine.some(function (n) { return (n && n.text) === text; });
+        if (there) return;
+        mine.push({ text: String(text), at: Date.now() });
+        added++;
+      });
+      all[k] = mine;
+    });
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); } catch (e) {}
+    renderNotes();
+    codeHint.textContent = added
+      ? added + " note" + (added === 1 ? "" : "s") + " brought back."
+      : "Everything in that code is already on this device.";
+  });
+
+  /* ── the hands you can write your notes in ─────────────────────
+     Every entry is a real family that ships with a phone or a laptop, so
+     the picker works with no data connection at all. Weight, slant and
+     caps give extra voices where the family is the same.            */
   var HANDS = [
     { id: "site", name: "Default", css: "" },
     { id: "noteworthy", name: "Noteworthy", css: '"Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive' },
     { id: "snell", name: "Snell", css: '"Snell Roundhand","Savoye LET","Brush Script MT","Segoe Script",cursive' },
     { id: "marker", name: "Marker", css: '"Marker Felt","Chalkboard SE","Comic Sans MS",cursive' },
     { id: "chalk", name: "Chalk", css: '"Chalkboard","Chalkboard SE","Comic Sans MS",cursive' },
+    { id: "bradley", name: "Bradley", css: '"Bradley Hand","Segoe Print","Noteworthy",cursive' },
     { id: "georgia", name: "Georgia", css: 'Georgia,"Times New Roman",serif' },
     { id: "times", name: "Book", css: '"Times New Roman",Times,serif' },
     { id: "palatino", name: "Palatino", css: '"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif' },
@@ -766,7 +875,34 @@
     { id: "helvetica", name: "Clean", css: '"Helvetica Neue",Helvetica,Arial,sans-serif' },
     { id: "copper", name: "Copperplate", css: '"Copperplate","Copperplate Gothic Light",Georgia,serif' },
     { id: "rounded", name: "Rounded", css: '"Arial Rounded MT Bold","Hiragino Maru Gothic ProN",Verdana,sans-serif' },
-    { id: "bold", name: "Bold", css: 'Impact,Haettenschweiler,"Arial Narrow Bold",sans-serif' }
+    { id: "bold", name: "Impact", css: 'Impact,Haettenschweiler,"Arial Narrow Bold",sans-serif' },
+    { id: "baskerville", name: "Baskerville", css: 'Baskerville,"Baskerville Old Face",Georgia,serif' },
+    { id: "didot", name: "Didot", css: 'Didot,"Bodoni 72","Bodoni MT","Times New Roman",serif' },
+    { id: "hoefler", name: "Hoefler", css: '"Hoefler Text",Constantia,Georgia,serif' },
+    { id: "cochin", name: "Cochin", css: 'Cochin,Cambria,Georgia,serif' },
+    { id: "cambria", name: "Cambria", css: 'Cambria,"Hoefler Text",Georgia,serif' },
+    { id: "constantia", name: "Constantia", css: 'Constantia,Cambria,Georgia,serif' },
+    { id: "avenir", name: "Avenir", css: '"Avenir Next",Avenir,"Segoe UI",Helvetica,sans-serif' },
+    { id: "futura", name: "Futura", css: 'Futura,"Century Gothic","Trebuchet MS",sans-serif' },
+    { id: "gillsans", name: "Gill Sans", css: '"Gill Sans","Gill Sans MT","Segoe UI",Calibri,sans-serif' },
+    { id: "optima", name: "Optima", css: 'Optima,"Segoe UI",Candara,sans-serif' },
+    { id: "candara", name: "Candara", css: 'Candara,"Segoe UI",Calibri,sans-serif' },
+    { id: "calibri", name: "Calibri", css: 'Calibri,Candara,"Segoe UI",sans-serif' },
+    { id: "segoeui", name: "Segoe", css: '"Segoe UI",Roboto,"Helvetica Neue",sans-serif' },
+    { id: "roboto", name: "Roboto", css: 'Roboto,"Noto Sans","Segoe UI",sans-serif' },
+    { id: "tahoma", name: "Tahoma", css: 'Tahoma,Verdana,Geneva,sans-serif' },
+    { id: "arialblack", name: "Heavy", css: '"Arial Black","Arial Bold",Gadget,sans-serif', weight: "900" },
+    { id: "franklin", name: "Franklin", css: '"Franklin Gothic Medium","Franklin Gothic","Arial Narrow",Arial,sans-serif', weight: "600" },
+    { id: "narrow", name: "Narrow", css: '"Arial Narrow","Helvetica Neue Condensed",Arial,sans-serif' },
+    { id: "typewriter", name: "American TW", css: '"American Typewriter","Courier New",Courier,monospace' },
+    { id: "menlo", name: "Menlo", css: 'Menlo,"SF Mono",Consolas,"Courier New",monospace' },
+    { id: "lucida", name: "Lucida", css: '"Lucida Console","Lucida Sans Typewriter",Monaco,monospace' },
+    { id: "consolas", name: "Consolas", css: 'Consolas,Menlo,"Courier New",monospace' },
+    { id: "italicserif", name: "Italic", css: 'Georgia,"Times New Roman",serif', style: "italic" },
+    { id: "italicscript", name: "Slanted", css: '"Segoe Script","Brush Script MT",cursive', style: "italic" },
+    { id: "smallcaps", name: "Small Caps", css: 'Georgia,"Times New Roman",serif', caps: "small-caps", space: ".04em" },
+    { id: "spaced", name: "Spaced", css: '"Trebuchet MS","Segoe UI",sans-serif', space: ".12em" },
+    { id: "heavySans", name: "Bold Sans", css: '"Segoe UI",Helvetica,Arial,sans-serif', weight: "800" }
   ];
   var fontBox = document.getElementById("noteFonts");
   var savedHand = "noteworthy";
@@ -775,6 +911,10 @@
   function applyHand(id) {
     var hand = HANDS.filter(function (h) { return h.id === id; })[0] || HANDS[0];
     notesPanel.style.setProperty("--note-font", hand.css || "inherit");
+    notesPanel.style.setProperty("--note-weight", hand.weight || "400");
+    notesPanel.style.setProperty("--note-style", hand.style || "normal");
+    notesPanel.style.setProperty("--note-caps", hand.caps || "normal");
+    notesPanel.style.setProperty("--note-space", hand.space || "0");
     Array.prototype.forEach.call(fontBox.children, function (b) {
       b.classList.toggle("on", b.getAttribute("data-hand") === hand.id);
     });
@@ -788,6 +928,10 @@
     chip.setAttribute("data-hand", h.id);
     chip.textContent = h.name;
     if (h.css) chip.style.fontFamily = h.css;
+    if (h.weight) chip.style.fontWeight = h.weight;
+    if (h.style) chip.style.fontStyle = h.style;
+    if (h.caps) chip.style.fontVariant = h.caps;
+    if (h.space) chip.style.letterSpacing = h.space;
     chip.addEventListener("click", function () { applyHand(h.id); });
     fontBox.appendChild(chip);
   });
@@ -907,10 +1051,31 @@
     Array.prototype.forEach.call(document.querySelectorAll(".board-tools .tool"), function (b) {
       b.classList.toggle("on", b === btn);
     });
+    refreshHint();
   }
   Array.prototype.forEach.call(document.querySelectorAll(".board-tools .tool"), function (btn) {
     btn.addEventListener("click", function () { pickTool(btn.getAttribute("data-tool"), btn); });
   });
+
+  /* the tools live behind a little tab: one tap and they slide down */
+  var boardDrawer = document.getElementById("boardDrawer");
+  var boardToggle = document.getElementById("boardToggle");
+  var boardHint = document.getElementById("boardHint");
+  var inkName = "Ink";
+  var TOOL_NAMES = { pen: "Pen", pencil: "Pencil", eraser: "Rubber" };
+
+  function refreshHint() {
+    boardHint.textContent = TOOL_NAMES[tool] + (tool === "eraser" ? "" : " · " + inkName);
+  }
+  function setDrawer(open) {
+    boardDrawer.classList.toggle("open", open);
+    boardToggle.classList.toggle("open", open);
+    boardToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  boardToggle.addEventListener("click", function () {
+    setDrawer(!boardDrawer.classList.contains("open"));
+  });
+
   /* fifteen inks, plus a pot for any colour you mix yourself */
   var INKS = [
     ["#12203c", "Ink"], ["#3F4552", "Charcoal"], ["#8A93A3", "Grey"],
@@ -942,9 +1107,17 @@
 
   function chooseColor(hex, keepSwatch) {
     colour = hex;
-    swatches.forEach(function (b) { b.classList.toggle("on", keepSwatch && b.getAttribute("data-col") === hex); });
+    var picked = null;
+    swatches.forEach(function (b) {
+      var on = keepSwatch && b.getAttribute("data-col") === hex;
+      b.classList.toggle("on", on);
+      if (on) picked = b;
+    });
+    inkName = picked ? (picked.title || "Ink") : "Custom";
     if (tool === "eraser") {
       pickTool("pen", document.querySelector('.board-tools .tool[data-tool="pen"]'));
+    } else {
+      refreshHint();
     }
   }
   swatches.forEach(function (btn) {
@@ -990,6 +1163,9 @@
     board.classList.add("show");
     board.setAttribute("aria-hidden", "false");
     document.body.classList.add("papered");
+    setDrawer(false);
+    refreshHint();
+    if (!tool) pickTool("pen", document.querySelector('.board-tools .tool[data-tool="pen"]'));
     fitCanvas();
     loadBoard();
   }

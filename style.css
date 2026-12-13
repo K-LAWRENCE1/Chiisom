@@ -383,6 +383,8 @@ body.papered{overflow:hidden}
 .note-del:hover{background:rgba(192,57,43,.08)}
 .note-text{width:100%;min-height:132px;border:0;resize:vertical;font-size:16px;
   font-family:var(--note-font,inherit);
+  font-weight:var(--note-weight,400);font-style:var(--note-style,normal);
+  font-variant:var(--note-caps,normal);letter-spacing:var(--note-space,0);
   line-height:24px;color:var(--ink);background:
     repeating-linear-gradient(#fffdf7 0 23px,#e9e2cf 23px 24px);padding:0 2px;outline:none}
 
@@ -390,13 +392,24 @@ body.papered{overflow:hidden}
 .board{position:fixed;inset:0;z-index:320;display:none;flex-direction:column;
   background:radial-gradient(120% 110% at 50% 0%,#1a2b52 0%,#0B1B3A 60%,#071025 100%)}
 .board.show{display:flex}
-.board-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;
-  background:var(--white);border-bottom:1px solid var(--line)}
-.board-tools{display:flex;gap:6px}
+.board-bar{padding:9px 10px;background:var(--white);border-bottom:1px solid var(--line)}
+.board-head{display:flex;align-items:center;gap:8px}
+.board-toggle{border:1px solid var(--line);background:var(--white);border-radius:999px;
+  padding:7px 13px;font:inherit;font-size:12.5px;font-weight:700;color:var(--ink);
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.board-toggle .caret{display:inline-block;transition:transform .26s ease;font-size:10px;opacity:.7}
+.board-toggle.open{background:var(--brand);border-color:var(--brand);color:#fff}
+.board-toggle.open .caret{transform:rotate(180deg)}
+.board-hint{flex:1;min-width:0;font-size:11.5px;color:var(--muted);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.board-drawer{max-height:0;opacity:0;overflow:hidden;padding-top:0;
+  transition:max-height .3s ease,opacity .22s ease,padding-top .3s ease}
+.board-drawer.open{max-height:200px;opacity:1;padding-top:10px;overflow-y:auto}
+.board-tools{display:flex;gap:6px;flex-wrap:wrap}
 .tool{border:1px solid var(--line);background:var(--white);border-radius:999px;cursor:pointer;
   font:inherit;font-size:12.5px;font-weight:650;color:var(--ink-2);padding:7px 13px}
 .tool.on{background:var(--brand);border-color:var(--brand);color:#fff}
-.board-colours{display:flex;flex-wrap:wrap;gap:6px;margin-left:2px;max-width:100%}
+.board-colours{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
 .sw{width:23px;height:23px;border-radius:50%;border:2px solid transparent;cursor:pointer;
   box-shadow:0 0 0 1px rgba(11,27,58,.18) inset}
 .sw.on{border-color:var(--brand);box-shadow:0 0 0 2px rgba(27,77,228,.18)}
@@ -405,15 +418,30 @@ body.papered{overflow:hidden}
 .sw-mix::-webkit-color-swatch-wrapper{padding:0}
 .sw-mix::-webkit-color-swatch{border:0;border-radius:50%;opacity:0}
 .sw-mix::-moz-color-swatch{border:0;border-radius:50%;opacity:0}
-.board-right{margin-left:auto;display:flex;gap:8px}
+.board-right{margin-left:auto;display:flex;gap:8px;flex:0 0 auto}
 .board-paper{flex:1;min-height:0;display:flex;padding:12px;overflow:hidden}
 #boardCanvas{flex:1;min-height:0;width:100%;height:100%;border-radius:8px;touch-action:none;
   background:#fffdf6 repeating-linear-gradient(#fffdf7 0 27px,#eae3d0 27px 28px);
   box-shadow:0 16px 40px rgba(0,0,0,.4)}
 @media(max-width:560px){
-  .board-bar{gap:6px;padding:8px 10px}
-  .tool{padding:6px 10px;font-size:12px}
+  .board-bar{padding:8px}
+  .board-head{gap:6px}
+  .board-toggle{padding:6px 10px;font-size:12px}
+  .board-hint{display:none}
+  .tool{padding:6px 10px;font-size:11.5px}
   .sw{width:22px;height:22px}
+  .board-right .reader-close{padding:6px 9px;font-size:11.5px}
   .board-paper{padding:8px}
   .notes{width:100%}
 }
+
+/* ── notes as a code ─────────────────────────────────────────── */
+.note-code{display:none;margin:0 0 14px;padding:12px;border:1px solid var(--line);
+  border-radius:12px;background:var(--white)}
+.note-code.open{display:block}
+.note-code-hint{margin:0 0 8px;font-size:12.5px;line-height:1.55;color:var(--muted)}
+#noteCodeText{width:100%;min-height:96px;resize:vertical;border:1px solid var(--line);
+  border-radius:10px;padding:10px;font-family:ui-monospace,Menlo,Consolas,monospace;
+  font-size:11.5px;line-height:1.5;color:var(--ink);background:#fbfcff;word-break:break-all}
+.note-code-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.note-code-row .btn{flex:1;min-width:130px;text-align:center}
