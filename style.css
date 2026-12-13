@@ -310,12 +310,35 @@ body.reading{overflow:hidden}
 .reader-pager{margin-left:auto;display:flex;gap:8px}
 @media(max-width:420px){.reader-pager .reader-close{padding:8px 10px;font-size:12.5px}}
 
-/* ── the curling sheet ────────────────────────────────────────── */
-.curl{position:fixed;z-index:260;display:none;perspective:1400px;perspective-origin:var(--po,50% 50%);
-  pointer-events:none;transform-style:preserve-3d}
-.curl.on{display:block}
-.curl-strip{position:absolute;top:0;left:0;display:block;
-  background:linear-gradient(90deg,#fffdf8 0%,#f6f1e4 55%,#ece5d4 100%);
-  box-shadow:inset 0 0 0 .5px rgba(11,27,58,.055);
-  border-radius:1px;will-change:transform,opacity}
-.curl-strip:last-child{box-shadow:inset 0 0 0 .5px rgba(11,27,58,.055),2px 0 10px rgba(11,27,58,.14)}
+/* ── one sheet of paper, lifted off the block ────────────────── */
+.leaf{position:fixed;z-index:272;display:none;pointer-events:none;
+  perspective:1500px;perspective-origin:32% 50%}
+.leaf.on{display:block}
+.leaf-sheet{position:absolute;inset:0;transform-style:preserve-3d;
+  transform-origin:left center;will-change:transform;backface-visibility:visible}
+.leaf-face{position:absolute;inset:0;overflow:hidden;
+  backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  padding:22px 18px 60px;background:var(--white);
+  box-shadow:0 14px 34px rgba(11,27,58,.18)}
+.leaf-front{background:linear-gradient(178deg,#fffefb 0%,#fffdf8 62%,#f8f3e8 100%)}
+.leaf-back{transform:rotateY(180deg);
+  background:linear-gradient(182deg,#f6f1e4 0%,#fbf7ec 46%,#efe8d8 100%);
+  box-shadow:0 14px 34px rgba(11,27,58,.22)}
+.leaf-copy{position:relative;z-index:1}
+.leaf-copy h2{margin:0 0 14px;font-size:23px;letter-spacing:-.02em;color:var(--ink)}
+.leaf-copy p{margin:0 0 14px;font-size:16px;line-height:1.7;color:var(--ink-2)}
+.leaf-copy .soon{color:var(--muted);font-style:italic;border-left:3px solid var(--line);padding-left:12px}
+.leaf-copy .btn{margin-top:8px}
+.leaf-grain{position:absolute;inset:0;display:block;opacity:.55;z-index:0;
+  background:repeating-linear-gradient(0deg,rgba(11,27,58,.026) 0 1px,transparent 1px 24px),
+             repeating-linear-gradient(90deg,rgba(11,27,58,.018) 0 1px,transparent 1px 38px)}
+.leaf-gloss{position:absolute;inset:0;display:block;z-index:2;pointer-events:none;
+  mix-blend-mode:normal}
+.leaf-cast{position:fixed;z-index:264;display:none;pointer-events:none;opacity:0;
+  background:linear-gradient(90deg,rgba(11,27,58,.34) 0%,rgba(11,27,58,.13) 42%,rgba(11,27,58,.02) 72%,rgba(11,27,58,0) 90%)}
+.leaf-cast.on{display:block}
+@media(max-width:420px){
+  .leaf-face{padding:18px 16px 60px}
+  .leaf-copy h2{font-size:21px}
+  .leaf-copy p{font-size:15.5px}
+}
