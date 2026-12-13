@@ -175,7 +175,8 @@
      They do not reset, so the 40th answered question is where the paywall sits. */
   function freeUsed() {
     var f = readJSON("pm_free", null);
-    return (f && f.used) || 0;
+    var used = f && typeof f === "object" ? Number(f.used) : Number(f);
+    return isFinite(used) && used > 0 ? Math.floor(used) : 0;
   }
   function bumpFree() {
     var f = readJSON("pm_free", null) || {};
@@ -444,8 +445,11 @@
     var subjectId = p.subject || "maths";
     var exam = EXAMS[examId] || EXAMS.jamb;
     var subject = bank()[subjectId];
-    if (!subject) {
-      host.innerHTML = '<p class="notice">That subject is not loaded yet.</p>';
+    if (!subject || !subject.questions || !subject.questions.length) {
+      host.innerHTML = '<div class="notice">The question file did not load on this page. ' +
+        'Check your connection and reload — if it keeps happening, the bank.js file is missing from the site.</div>' +
+        '<div class="btn-row"><button class="btn" type="button" onclick="location.reload()">Reload the page</button>' +
+        '<a class="btn ghost" href="' + (p.exam || "jamb") + '.html">Pick another subject</a></div>';
       return;
     }
 
@@ -478,7 +482,9 @@
     }
 
     var all = subject.questions;
-    var limit = paid ? all.length : Math.min(freeLeft(subjectId), all.length);
+    var room = Math.floor(Number(freeLeft(subjectId)));
+    if (!isFinite(room) || room < 0) room = CONFIG.freeTotal;
+    var limit = paid ? all.length : Math.min(room, all.length);
 
     if (limit === 0) {
       host.innerHTML =
@@ -490,7 +496,7 @@
       return;
     }
 
-    var list = shuffle(all).slice(0, limit);
+    var list = shuffle(all).slice(0, Math.max(0, limit));
     var state = { idx: 0, chosen: [], score: 0, done: false, remaining: 0 };
     var tick = null;
 
@@ -527,6 +533,11 @@
 
     function render() {
       host.innerHTML = "";
+      var item = list[state.idx];
+      if (!item) {
+        host.innerHTML = '<div class="notice">There are no questions left in this set. Pick another subject and try again.</div>';
+        return;
+      }
       var card = el("div", "quiz");
 
       var top = el("div", "quiz-top");
@@ -551,7 +562,6 @@
       bar.appendChild(fill);
       card.appendChild(bar);
 
-      var item = list[state.idx];
       card.appendChild(el("p", "q-text", item.q));
 
       if (speechOK) {
@@ -678,7 +688,15 @@
       try { window.scrollTo({ top: 0, behavior: "smooth" }); } catch (e) {}
     }
 
-    render();
+    try {
+      render();
+    } catch (err) {
+      host.innerHTML = '<div class="notice">The questions could not be drawn on this browser. ' +
+        'Reload and try again.</div>' +
+        '<p class="fine">If it happens every time, send us this line: ' +
+        (err && err.message ? err.message.replace(/</g, "&lt;") : "unknown error") + '</p>' +
+        '<button class="btn" type="button" onclick="location.reload()">Reload the page</button>';
+    }
   }
 
   /* ─────────────────────────  pricing  ───────────────────────── */
@@ -761,12 +779,9 @@
 
   /* ─────────────────────────  boot  ───────────────────────── */
   function boot() {
-    mountYear();
-    mountNav();
-    mountExam();
-    mountPractice();
-    mountPricing();
-    mountPapers();
+    [mountYear, mountNav, mountExam, mountPractice, mountPricing, mountPapers].forEach(function (fn) {
+      try { fn(); } catch (err) { if (window.console && console.warn) console.warn(fn.name, err); }
+    });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);

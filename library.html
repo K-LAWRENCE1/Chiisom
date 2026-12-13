@@ -64,6 +64,10 @@
   <div class="reader-bar">
     <button class="reader-close" type="button" id="readerClose">Close book</button>
     <button class="reader-close" type="button" id="soundToggle">Sound on</button>
+    <span class="reader-pager">
+      <button class="reader-close" type="button" id="prevPage" aria-label="Previous topic">&#8249; Prev</button>
+      <button class="reader-close" type="button" id="nextPage" aria-label="Next topic">Next &#8250;</button>
+    </span>
     <span class="reader-title" id="readerTitle"></span>
   </div>
   <div class="reader-body">
@@ -106,6 +110,7 @@
   var books = window.PM_BOOKS || [];
   var current = null;
   var pending = null;
+  var cur = { book: null, idx: 0 };
 
   books.forEach(function (book) {
     var notes = book.chapters.filter(function (c) { return c.body && c.body.length; }).length;
@@ -233,6 +238,156 @@
     }, 430 + sheets.length * 90 + 560);
   }
 
+  /* ── the sheet curls as it follows your hand ────────────────────
+     A page does not turn like a rigid lid: it bends. This sheet is built
+     from 14 narrow strips laid along an arc, so as you pull, the paper
+     curves away from the spine instead of swinging flat.               */
+  var STRIPS = 14;
+  var curl = document.createElement("div");
+  curl.className = "curl";
+  var curlStrips = [];
+  for (var ci = 0; ci < STRIPS; ci++) {
+    var cs = document.createElement("i");
+    cs.className = "curl-strip";
+    curl.appendChild(cs);
+    curlStrips.push(cs);
+  }
+  document.body.appendChild(curl);
+
+  var sheet = { w: 0, h: 0, dir: 1 };
+  var drag = null;
+
+  function canGo(dir) {
+    var n = cur.book ? cur.book.chapters.length : 0;
+    var ni = cur.idx + dir;
+    return n && ni >= 0 && ni < n;
+  }
+
+  function goTo(dir) {
+    var ni = cur.idx + dir;
+    showChapter(cur.book, ni, tabsEl.children[ni], false);
+    if (tabsEl.children[ni] && tabsEl.children[ni].scrollIntoView) {
+      tabsEl.children[ni].scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+  }
+
+  function placeCurl() {
+    var r = page.getBoundingClientRect();
+    sheet.w = r.width;
+    sheet.h = r.height;
+    curl.style.top = r.top + "px";
+    curl.style.left = r.left + "px";
+    curl.style.width = r.width + "px";
+    curl.style.height = r.height + "px";
+    var sw = r.width / STRIPS;
+    curlStrips.forEach(function (s) {
+      s.style.width = (sw + 1) + "px";
+      s.style.height = r.height + "px";
+    });
+    curl.style.setProperty("--po", "0% 50%");
+    curl.classList.add("on");
+  }
+
+  function hideCurl() {
+    curl.classList.remove("on");
+    page.style.opacity = "";
+    page.style.transform = "";
+  }
+
+  /* p = how far the turn has gone, 0 flat to 1 folded right back */
+  function bend(p, dir) {
+    if (!sheet.w) return;
+    p = Math.max(0, Math.min(1, p));
+    var W = sheet.w;
+    var T = p * Math.PI * 0.62;
+    var R = T > 0.0001 ? W / T : 1e7;
+    var sw = W / STRIPS;
+    curlStrips.forEach(function (s, i) {
+      var a = Math.pow(i / STRIPS, 1.25) * T;
+      var x = R * Math.sin(a);
+      var z = R * (1 - Math.cos(a)) * 0.35;
+      var left = dir === 1 ? x : W - x - sw;
+      var deg = (a * 180 / Math.PI) * (dir === 1 ? -1 : 1);
+      s.style.transformOrigin = dir === 1 ? "left center" : "right center";
+      s.style.transform = "translate3d(" + left.toFixed(2) + "px,0," + z.toFixed(2) + "px) rotateY(" +
+        deg.toFixed(2) + "deg)";
+      s.style.opacity = String(0.5 + 0.5 * Math.cos(a * 0.7));
+    });
+    page.style.opacity = String(1 - p * 0.3);
+  }
+
+  function animateCurl(from, to, dir, ms, done) {
+    var t0 = 0;
+    function frame(now) {
+      if (!t0) t0 = now;
+      var k = Math.min(1, (now - t0) / ms);
+      var e = 1 - Math.pow(1 - k, 3);
+      bend(from + (to - from) * e, dir);
+      if (k < 1) requestAnimationFrame(frame);
+      else if (done) done();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function commitTurn(dir) {
+    if (!canGo(dir)) return;
+    placeCurl();
+    bend(0, dir);
+    rustle(0.8);
+    animateCurl(0, 1, dir, 380, function () {
+      goTo(dir);
+      thud();
+      hideCurl();
+    });
+  }
+
+  page.addEventListener("pointerdown", function (e) {
+    if (!cur.book) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    drag = { x: e.clientX, y: e.clientY, w: page.clientWidth || 320, decided: false, dir: 0, p: 0 };
+  });
+
+  page.addEventListener("pointermove", function (e) {
+    if (!drag) return;
+    var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+
+    if (!drag.decided) {
+      if (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
+      drag.dir = dx < 0 ? 1 : -1;              /* pull left = next page */
+      if (!canGo(drag.dir)) { drag = null; return; }
+      drag.decided = true;
+      sheet.dir = drag.dir;
+      placeCurl();
+      try { page.setPointerCapture(e.pointerId); } catch (err) {}
+      rustle(0.4);
+    }
+
+    drag.p = Math.max(0, Math.min(1, Math.abs(dx) / (drag.w * 0.72)));
+    bend(drag.p, drag.dir);
+  });
+
+  function endDrag() {
+    if (!drag) return;
+    if (!drag.decided) { drag = null; return; }
+    var dir = drag.dir, p = drag.p;
+    drag = null;
+
+    if (p > 0.34 && canGo(dir)) {
+      rustle(0.75);
+      animateCurl(p, 1, dir, 340, function () {
+        goTo(dir);
+        thud();
+        hideCurl();
+      });
+    } else {
+      animateCurl(p, 0, dir, 250, hideCurl);
+    }
+  }
+
+  page.addEventListener("pointerup", endDrag);
+  page.addEventListener("pointercancel", endDrag);
+  page.addEventListener("pointerleave", function () { if (drag && drag.decided) endDrag(); });
+
   function showChapter(book, i, tab, animate) {
     Array.prototype.forEach.call(tabsEl.children, function (t) { t.classList.remove("on"); });
     if (tab) tab.classList.add("on");
@@ -247,6 +402,8 @@
   }
 
   function paint(book, i) {
+    cur.book = book;
+    cur.idx = i;
     var ch = book.chapters[i];
     page.innerHTML = "";
     var h = document.createElement("h2");
@@ -297,6 +454,9 @@
       }
     }
   });
+
+  document.getElementById("prevPage").addEventListener("click", function () { commitTurn(-1); });
+  document.getElementById("nextPage").addEventListener("click", function () { commitTurn(1); });
 
   var soundBtn = document.getElementById("soundToggle");
   soundBtn.textContent = soundOn ? "Sound on" : "Sound off";

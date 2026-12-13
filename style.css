@@ -300,3 +300,22 @@ body.reading{overflow:hidden}
   .reader-tab{white-space:nowrap;margin:0;width:auto}
   .reader-search{padding-bottom:8px}
 }
+
+/* ── the sheet follows the finger ─────────────────────────────── */
+.reader-body{background:#F2F5FA}
+.reader-page{position:relative;background:var(--white);backface-visibility:hidden;
+  touch-action:pan-y;will-change:transform}
+.reader-page.dragging{transition:none;box-shadow:0 22px 44px rgba(11,27,58,.26);
+  user-select:none;-webkit-user-select:none}
+.reader-pager{margin-left:auto;display:flex;gap:8px}
+@media(max-width:420px){.reader-pager .reader-close{padding:8px 10px;font-size:12.5px}}
+
+/* ── the curling sheet ────────────────────────────────────────── */
+.curl{position:fixed;z-index:260;display:none;perspective:1400px;perspective-origin:var(--po,50% 50%);
+  pointer-events:none;transform-style:preserve-3d}
+.curl.on{display:block}
+.curl-strip{position:absolute;top:0;left:0;display:block;
+  background:linear-gradient(90deg,#fffdf8 0%,#f6f1e4 55%,#ece5d4 100%);
+  box-shadow:inset 0 0 0 .5px rgba(11,27,58,.055);
+  border-radius:1px;will-change:transform,opacity}
+.curl-strip:last-child{box-shadow:inset 0 0 0 .5px rgba(11,27,58,.055),2px 0 10px rgba(11,27,58,.14)}
