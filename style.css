@@ -183,7 +183,14 @@ footer.site .fine{color:#8fa19b;margin-top:22px;border-top:1px solid #23302c;pad
 .reader{position:fixed;inset:0;background:var(--bg);z-index:200;display:none;flex-direction:column;opacity:0;transition:opacity .25s ease}
 .reader.show{display:flex;opacity:1}
 body.reading{overflow:hidden}
-.reader-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--white)}
+.reader-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--white)}
+.reader-bar .reader-close{padding:7px 12px;font-size:12.5px}
+@media(max-width:760px){
+  .reader-bar{gap:6px;padding:9px 10px}
+  .reader-bar .reader-close{padding:6px 9px;font-size:12px}
+  .reader-title{flex:1 1 100%;order:-1;font-size:14px}
+  .reader-pager{margin-left:auto}
+}
 .reader-close{border:1px solid var(--line);background:var(--white);color:var(--ink);border-radius:999px;padding:8px 14px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .reader-close:hover{border-color:var(--brand);color:var(--brand-d)}
 .reader-title{font-weight:800;letter-spacing:-.02em;font-size:16px}
@@ -248,6 +255,11 @@ body.reading{overflow:hidden}
 .lib-hit:hover{border-color:var(--brand);background:var(--tint)}
 .lib-hit-topic{display:block;font-weight:650;font-size:15px;color:var(--ink)}
 .lib-hit-sub{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.lib-open{display:block;width:100%;text-align:left;border:0;cursor:pointer;font:inherit;
+  background:linear-gradient(150deg,var(--brand),#1738b8);color:#fff;border-radius:12px;
+  padding:14px 16px;margin:0 0 12px;box-shadow:0 10px 24px rgba(27,77,228,.28)}
+.lib-open-name{display:block;font-weight:750;font-size:15.5px;letter-spacing:-.01em}
+.lib-open-meta{display:block;font-size:12px;opacity:.82;margin-top:3px}
 
 /* ── the book opening ─────────────────────────────────────────── */
 .opener{position:fixed;inset:0;z-index:150;display:none;align-items:center;justify-content:center;
@@ -341,4 +353,67 @@ body.reading{overflow:hidden}
   .leaf-face{padding:18px 16px 60px}
   .leaf-copy h2{font-size:21px}
   .leaf-copy p{font-size:15.5px}
+}
+
+/* ── notes: pages you write on ────────────────────────────────── */
+body.papered{overflow:hidden}
+.notes{position:fixed;z-index:300;display:none;flex-direction:column;background:var(--bg);
+  top:0;right:0;bottom:0;width:min(440px,100%);box-shadow:-18px 0 50px rgba(11,27,58,.22)}
+.notes.show{display:flex}
+.notes-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;
+  border-bottom:1px solid var(--line);background:var(--white)}
+.notes-where{flex:1;min-width:0;font-size:13px;font-weight:650;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.notes-body{flex:1;overflow:auto;padding:14px 16px 40px}
+.note-add{display:block;width:100%;border:0;cursor:pointer;font:inherit;font-weight:750;font-size:15px;
+  color:#fff;background:linear-gradient(150deg,var(--brand),#1738b8);border-radius:12px;
+  padding:13px 16px;margin-bottom:14px;box-shadow:0 10px 22px rgba(27,77,228,.26)}
+.note-fonts{display:flex;gap:7px;overflow-x:auto;padding:2px 0 12px;scrollbar-width:none}
+.note-fonts::-webkit-scrollbar{display:none}
+.hand{flex:0 0 auto;border:1px solid var(--line);background:var(--white);border-radius:999px;
+  padding:7px 13px;font-size:14px;color:var(--ink-2);cursor:pointer;white-space:nowrap}
+.hand.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.note-empty{color:var(--muted);font-size:13.5px;line-height:1.6;margin:18px 0}
+.note-page{background:#fffdf7;border:1px solid #e7e0cd;border-radius:12px;padding:10px 12px 12px;
+  margin-bottom:12px;box-shadow:0 6px 16px rgba(11,27,58,.07)}
+.note-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.note-num{font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.note-del{border:0;background:none;font:inherit;font-size:12px;color:#C0392B;cursor:pointer;
+  padding:4px 6px;border-radius:6px}
+.note-del:hover{background:rgba(192,57,43,.08)}
+.note-text{width:100%;min-height:132px;border:0;resize:vertical;font-size:16px;
+  font-family:var(--note-font,inherit);
+  line-height:24px;color:var(--ink);background:
+    repeating-linear-gradient(#fffdf7 0 23px,#e9e2cf 23px 24px);padding:0 2px;outline:none}
+
+/* ── rehearsal paper ─────────────────────────────────────────── */
+.board{position:fixed;inset:0;z-index:320;display:none;flex-direction:column;
+  background:radial-gradient(120% 110% at 50% 0%,#1a2b52 0%,#0B1B3A 60%,#071025 100%)}
+.board.show{display:flex}
+.board-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;
+  background:var(--white);border-bottom:1px solid var(--line)}
+.board-tools{display:flex;gap:6px}
+.tool{border:1px solid var(--line);background:var(--white);border-radius:999px;cursor:pointer;
+  font:inherit;font-size:12.5px;font-weight:650;color:var(--ink-2);padding:7px 13px}
+.tool.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.board-colours{display:flex;flex-wrap:wrap;gap:6px;margin-left:2px;max-width:100%}
+.sw{width:23px;height:23px;border-radius:50%;border:2px solid transparent;cursor:pointer;
+  box-shadow:0 0 0 1px rgba(11,27,58,.18) inset}
+.sw.on{border-color:var(--brand);box-shadow:0 0 0 2px rgba(27,77,228,.18)}
+.sw-mix{-webkit-appearance:none;appearance:none;padding:0;overflow:hidden;
+  background:conic-gradient(#D93A34,#E07A1F,#C98A12,#2C8ED6,#7C3AED,#D93A34);cursor:pointer}
+.sw-mix::-webkit-color-swatch-wrapper{padding:0}
+.sw-mix::-webkit-color-swatch{border:0;border-radius:50%;opacity:0}
+.sw-mix::-moz-color-swatch{border:0;border-radius:50%;opacity:0}
+.board-right{margin-left:auto;display:flex;gap:8px}
+.board-paper{flex:1;min-height:0;display:flex;padding:12px;overflow:hidden}
+#boardCanvas{flex:1;min-height:0;width:100%;height:100%;border-radius:8px;touch-action:none;
+  background:#fffdf6 repeating-linear-gradient(#fffdf7 0 27px,#eae3d0 27px 28px);
+  box-shadow:0 16px 40px rgba(0,0,0,.4)}
+@media(max-width:560px){
+  .board-bar{gap:6px;padding:8px 10px}
+  .tool{padding:6px 10px;font-size:12px}
+  .sw{width:22px;height:22px}
+  .board-paper{padding:8px}
+  .notes{width:100%}
 }

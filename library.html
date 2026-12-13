@@ -64,6 +64,8 @@
   <div class="reader-bar">
     <button class="reader-close" type="button" id="readerClose">Close book</button>
     <button class="reader-close" type="button" id="soundToggle">Sound on</button>
+    <button class="reader-close" type="button" id="notesBtn">Notes</button>
+    <button class="reader-close" type="button" id="boardBtn">Rehearse</button>
     <span class="reader-pager">
       <button class="reader-close" type="button" id="prevPage" aria-label="Previous topic">&#8249; Prev</button>
       <button class="reader-close" type="button" id="nextPage" aria-label="Next topic">Next &#8250;</button>
@@ -79,6 +81,36 @@
       <div class="reader-tabs" id="readerTabs"></div>
     </nav>
     <article class="reader-page" id="readerPage"></article>
+  </div>
+</div>
+
+<div class="notes" id="notes" aria-hidden="true">
+  <div class="notes-bar">
+    <span class="notes-where" id="notesWhere"></span>
+    <button class="reader-close" type="button" id="notesClose">Close</button>
+  </div>
+  <div class="notes-body">
+    <button class="note-add" type="button" id="noteAdd">+ Add note</button>
+    <div class="note-fonts" id="noteFonts"></div>
+    <div class="note-list" id="noteList"></div>
+  </div>
+</div>
+
+<div class="board" id="board" aria-hidden="true">
+  <div class="board-bar">
+    <div class="board-tools">
+      <button class="tool on" type="button" data-tool="pen">Pen</button>
+      <button class="tool" type="button" data-tool="pencil">Pencil</button>
+      <button class="tool" type="button" data-tool="eraser">Rubber</button>
+    </div>
+    <div class="board-colours" id="boardColours"></div>
+    <div class="board-right">
+      <button class="reader-close" type="button" id="boardClean">Rub clean</button>
+      <button class="reader-close" type="button" id="boardClose">Done</button>
+    </div>
+  </div>
+  <div class="board-paper">
+    <canvas id="boardCanvas"></canvas>
   </div>
 </div>
 
@@ -549,16 +581,36 @@
     results.innerHTML = "";
     if (q.length < 2) {
       results.style.display = "none";
-      shelfBox.style.display = "";
+      shelfBox.style.display = "grid";
       counter.textContent = "";
       return;
     }
     var hits = index.filter(function (row) {
       return row.t.toLowerCase().indexOf(q) > -1 || row.book.title.toLowerCase().indexOf(q) > -1;
     });
-    results.style.display = "";
+    results.style.display = "block";
     shelfBox.style.display = "none";
     counter.textContent = hits.length + (hits.length === 1 ? " match" : " matches");
+
+    /* searching a subject name should hand you the book, not just its topics */
+    books.forEach(function (book) {
+      var hay = (book.title + " " + (book.id || "")).toLowerCase();
+      if (hay.indexOf(q) === -1) return;
+      var openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "lib-open";
+      var strong = document.createElement("span");
+      strong.className = "lib-open-name";
+      strong.textContent = "Open the " + book.title + " book";
+      var small = document.createElement("span");
+      small.className = "lib-open-meta";
+      var written = book.chapters.filter(function (c) { return c.body && c.body.length; }).length;
+      small.textContent = book.chapters.length + " topics · " + written + " with notes";
+      openBtn.appendChild(strong);
+      openBtn.appendChild(small);
+      openBtn.addEventListener("click", function () { pending = 0; open(book); });
+      results.appendChild(openBtn);
+    });
 
     if (!hits.length) {
       var none = document.createElement("p");
@@ -589,6 +641,382 @@
   }
 
   input.addEventListener("input", search);
+
+  /* ── notes: pages you write on, and which you can tear out ───── */
+  var notesPanel = document.getElementById("notes");
+  var noteList = document.getElementById("noteList");
+  var notesWhere = document.getElementById("notesWhere");
+  var NOTES_KEY = "pm_notes";
+  var notesOpen = false;
+
+  function readJSONish(key, fallback) {
+    try {
+      var v = JSON.parse(localStorage.getItem(key) || "null");
+      return v && typeof v === "object" ? v : fallback;
+    } catch (e) { return fallback; }
+  }
+  function noteKey() {
+    return (cur.book ? cur.book.id : "none") + ":" + cur.idx;
+  }
+  function notesFor(key) {
+    var all = readJSONish(NOTES_KEY, {});
+    var list = all[key];
+    return Array.isArray(list) ? list : [];
+  }
+  function saveNotes(key, list) {
+    var all = readJSONish(NOTES_KEY, {});
+    if (list.length) all[key] = list; else delete all[key];
+    try { localStorage.setItem(NOTES_KEY, JSON.stringify(all)); } catch (e) {}
+  }
+
+  function renderNotes() {
+    var key = noteKey();
+    var chapter = cur.book && cur.book.chapters[cur.idx];
+    notesWhere.textContent = cur.book
+      ? cur.book.title + (chapter ? " · " + chapter.t : "")
+      : "Open a book first";
+    noteList.innerHTML = "";
+    var list = notesFor(key);
+    if (!list.length) {
+      var empty = document.createElement("p");
+      empty.className = "note-empty";
+      empty.textContent = "No notes on this page yet. Tap Add note and start writing.";
+      noteList.appendChild(empty);
+      return;
+    }
+    list.forEach(function (note, i) {
+      var card = document.createElement("div");
+      card.className = "note-page";
+      var head = document.createElement("div");
+      head.className = "note-head";
+      var num = document.createElement("span");
+      num.className = "note-num";
+      num.textContent = "Page " + (i + 1);
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "note-del";
+      del.textContent = "Delete page";
+      head.appendChild(num);
+      head.appendChild(del);
+      var ta = document.createElement("textarea");
+      ta.className = "note-text";
+      ta.value = note.text || "";
+      ta.placeholder = "Write what you want to remember…";
+      ta.addEventListener("input", function () {
+        var now = notesFor(key);
+        if (!now[i]) return;
+        now[i].text = ta.value;
+        now[i].at = Date.now();
+        saveNotes(key, now);
+      });
+      del.addEventListener("click", function () {
+        if (!window.confirm("Delete page " + (i + 1) + " of these notes?")) return;
+        var now = notesFor(key);
+        now.splice(i, 1);
+        saveNotes(key, now);
+        renderNotes();
+      });
+      card.appendChild(head);
+      card.appendChild(ta);
+      noteList.appendChild(card);
+    });
+  }
+
+  function openNotes() {
+    notesOpen = true;
+    renderNotes();
+    notesPanel.classList.add("show");
+    notesPanel.setAttribute("aria-hidden", "false");
+    document.body.classList.add("papered");
+  }
+  function closeNotes() {
+    notesOpen = false;
+    notesPanel.classList.remove("show");
+    notesPanel.setAttribute("aria-hidden", "true");
+    if (!board.classList.contains("show")) document.body.classList.remove("papered");
+  }
+
+  document.getElementById("notesBtn").addEventListener("click", openNotes);
+  document.getElementById("notesClose").addEventListener("click", closeNotes);
+  document.getElementById("noteAdd").addEventListener("click", function () {
+    if (!cur.book) return;
+    var key = noteKey();
+    var list = notesFor(key);
+    if (list.length >= 40) return;
+    list.push({ text: "", at: Date.now() });
+    saveNotes(key, list);
+    renderNotes();
+    var areas = noteList.querySelectorAll("textarea");
+    if (areas.length) areas[areas.length - 1].focus();
+  });
+
+  /* ── the hands you can write your notes in ───────────────────── */
+  var HANDS = [
+    { id: "site", name: "Default", css: "" },
+    { id: "noteworthy", name: "Noteworthy", css: '"Noteworthy","Bradley Hand","Segoe Print","Comic Sans MS",cursive' },
+    { id: "snell", name: "Snell", css: '"Snell Roundhand","Savoye LET","Brush Script MT","Segoe Script",cursive' },
+    { id: "marker", name: "Marker", css: '"Marker Felt","Chalkboard SE","Comic Sans MS",cursive' },
+    { id: "chalk", name: "Chalk", css: '"Chalkboard","Chalkboard SE","Comic Sans MS",cursive' },
+    { id: "georgia", name: "Georgia", css: 'Georgia,"Times New Roman",serif' },
+    { id: "times", name: "Book", css: '"Times New Roman",Times,serif' },
+    { id: "palatino", name: "Palatino", css: '"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif' },
+    { id: "courier", name: "Typewriter", css: '"Courier New",Courier,monospace' },
+    { id: "verdana", name: "Wide", css: 'Verdana,Geneva,sans-serif' },
+    { id: "trebuchet", name: "Friendly", css: '"Trebuchet MS",Tahoma,sans-serif' },
+    { id: "helvetica", name: "Clean", css: '"Helvetica Neue",Helvetica,Arial,sans-serif' },
+    { id: "copper", name: "Copperplate", css: '"Copperplate","Copperplate Gothic Light",Georgia,serif' },
+    { id: "rounded", name: "Rounded", css: '"Arial Rounded MT Bold","Hiragino Maru Gothic ProN",Verdana,sans-serif' },
+    { id: "bold", name: "Bold", css: 'Impact,Haettenschweiler,"Arial Narrow Bold",sans-serif' }
+  ];
+  var fontBox = document.getElementById("noteFonts");
+  var savedHand = "noteworthy";
+  try { savedHand = localStorage.getItem("pm_note_font") || "noteworthy"; } catch (e) {}
+
+  function applyHand(id) {
+    var hand = HANDS.filter(function (h) { return h.id === id; })[0] || HANDS[0];
+    notesPanel.style.setProperty("--note-font", hand.css || "inherit");
+    Array.prototype.forEach.call(fontBox.children, function (b) {
+      b.classList.toggle("on", b.getAttribute("data-hand") === hand.id);
+    });
+    try { localStorage.setItem("pm_note_font", hand.id); } catch (e) {}
+  }
+
+  HANDS.forEach(function (h) {
+    var chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "hand";
+    chip.setAttribute("data-hand", h.id);
+    chip.textContent = h.name;
+    if (h.css) chip.style.fontFamily = h.css;
+    chip.addEventListener("click", function () { applyHand(h.id); });
+    fontBox.appendChild(chip);
+  });
+  applyHand(savedHand);
+
+  /* ── rehearsal: a sheet of rough paper, a pen, a pencil, a rubber ──
+     The rubber does not clear in one tap: every pass lifts a little of
+     the graphite, so you rub and rub until it is gone, like real paper. */
+  var board = document.getElementById("board");
+  var cvs = document.getElementById("boardCanvas");
+  var ctx2 = cvs.getContext && cvs.getContext("2d");
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  var tool = "pen";
+  var colour = "#12203c";
+  var drawing = false;
+  var lastPt = null;
+  var cleaning = false;
+
+  if (!ctx2) {
+    var noBoard = document.getElementById("boardBtn");
+    if (noBoard) noBoard.style.display = "none";
+  }
+
+  function boardKey() {
+    return "pm_board_" + (cur.book ? cur.book.id : "none") + "_" + cur.idx;
+  }
+
+  function fitCanvas() {
+    if (!ctx2) return;
+    var w = cvs.clientWidth || 320;
+    var h = cvs.clientHeight || 420;
+    cvs.width = Math.round(w * dpr);
+    cvs.height = Math.round(h * dpr);
+    ctx2.lineJoin = "round";
+    ctx2.lineCap = "round";
+  }
+
+  function loadBoard() {
+    if (!ctx2) return;
+    ctx2.clearRect(0, 0, cvs.width, cvs.height);
+    var data = null;
+    try { data = localStorage.getItem(boardKey()); } catch (e) {}
+    if (!data) return;
+    var img = new Image();
+    img.onload = function () { ctx2.drawImage(img, 0, 0, cvs.width, cvs.height); };
+    img.src = data;
+  }
+
+  function saveBoard() {
+    if (!ctx2) return;
+    try {
+      var data = cvs.toDataURL("image/png");
+      if (data.length < 480000) localStorage.setItem(boardKey(), data);
+    } catch (e) {}
+  }
+
+  function at(e) {
+    var r = cvs.getBoundingClientRect();
+    return { x: (e.clientX - r.left) * dpr, y: (e.clientY - r.top) * dpr };
+  }
+
+  function strokeTo(a, b) {
+    if (!ctx2) return;
+    ctx2.save();
+    ctx2.lineJoin = "round";
+    ctx2.lineCap = "round";
+    if (tool === "eraser") {
+      ctx2.globalCompositeOperation = "destination-out";
+      ctx2.globalAlpha = 0.18;
+      ctx2.lineWidth = 30 * dpr;
+      ctx2.beginPath();
+      ctx2.moveTo(a.x, a.y);
+      ctx2.lineTo(b.x, b.y);
+      ctx2.stroke();
+    } else if (tool === "pencil") {
+      ctx2.globalCompositeOperation = "source-over";
+      ctx2.strokeStyle = colour;
+      ctx2.globalAlpha = 0.13;
+      ctx2.lineWidth = 1.8 * dpr;
+      ctx2.beginPath();
+      ctx2.moveTo(a.x, a.y);
+      ctx2.lineTo(b.x, b.y);
+      ctx2.stroke();
+    } else {
+      ctx2.globalCompositeOperation = "source-over";
+      ctx2.strokeStyle = colour;
+      ctx2.globalAlpha = 1;
+      ctx2.lineWidth = 2.8 * dpr;
+      ctx2.beginPath();
+      ctx2.moveTo(a.x, a.y);
+      ctx2.lineTo(b.x, b.y);
+      ctx2.stroke();
+    }
+    ctx2.restore();
+  }
+
+  cvs.addEventListener("pointerdown", function (e) {
+    if (cleaning) return;
+    drawing = true;
+    lastPt = at(e);
+    try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
+    strokeTo(lastPt, { x: lastPt.x + 0.01, y: lastPt.y + 0.01 });
+  });
+  cvs.addEventListener("pointermove", function (e) {
+    if (!drawing || cleaning) return;
+    var p = at(e);
+    strokeTo(lastPt, p);
+    lastPt = p;
+  });
+  function stopDrawing() { drawing = false; lastPt = null; }
+  cvs.addEventListener("pointerup", stopDrawing);
+  cvs.addEventListener("pointercancel", stopDrawing);
+  cvs.addEventListener("pointerleave", stopDrawing);
+
+  function pickTool(name, btn) {
+    tool = name;
+    Array.prototype.forEach.call(document.querySelectorAll(".board-tools .tool"), function (b) {
+      b.classList.toggle("on", b === btn);
+    });
+  }
+  Array.prototype.forEach.call(document.querySelectorAll(".board-tools .tool"), function (btn) {
+    btn.addEventListener("click", function () { pickTool(btn.getAttribute("data-tool"), btn); });
+  });
+  /* fifteen inks, plus a pot for any colour you mix yourself */
+  var INKS = [
+    ["#12203c", "Ink"], ["#3F4552", "Charcoal"], ["#8A93A3", "Grey"],
+    ["#1B4DE4", "Blue"], ["#2C8ED6", "Sky"], ["#0A7EA4", "Cyan"],
+    ["#7C3AED", "Purple"], ["#5B21B6", "Violet"], ["#C2185B", "Magenta"],
+    ["#E4559B", "Pink"], ["#D93A34", "Red"], ["#9B1C2E", "Crimson"],
+    ["#E07A1F", "Orange"], ["#C98A12", "Amber"], ["#7A4B2A", "Brown"]
+  ];
+  var coloursBox = document.getElementById("boardColours");
+  var swatches = [];
+  INKS.forEach(function (pair) {
+    var sw = document.createElement("button");
+    sw.type = "button";
+    sw.className = "sw";
+    sw.setAttribute("data-col", pair[0]);
+    sw.setAttribute("aria-label", pair[1]);
+    sw.title = pair[1];
+    sw.style.background = pair[0];
+    if (pair[0] === colour) sw.classList.add("on");
+    coloursBox.appendChild(sw);
+    swatches.push(sw);
+  });
+  var mixer = document.createElement("input");
+  mixer.type = "color";
+  mixer.className = "sw sw-mix";
+  mixer.setAttribute("aria-label", "Mix any colour");
+  mixer.title = "Mix any colour";
+  coloursBox.appendChild(mixer);
+
+  function chooseColor(hex, keepSwatch) {
+    colour = hex;
+    swatches.forEach(function (b) { b.classList.toggle("on", keepSwatch && b.getAttribute("data-col") === hex); });
+    if (tool === "eraser") {
+      pickTool("pen", document.querySelector('.board-tools .tool[data-tool="pen"]'));
+    }
+  }
+  swatches.forEach(function (btn) {
+    btn.addEventListener("click", function () { mixer.value = btn.getAttribute("data-col"); chooseColor(btn.getAttribute("data-col"), true); });
+  });
+  mixer.addEventListener("input", function () { chooseColor(mixer.value, false); });
+
+  /* rub clean: sweeps down the sheet over a moment instead of blinking out */
+  function rubClean() {
+    if (!ctx2) return;
+    if (cleaning) return;
+    cleaning = true;
+    var w = cvs.width, h = cvs.height;
+    var t0 = 0, done = 0;
+    function step(now) {
+      if (!t0) t0 = now;
+      var k = Math.min(1, (now - t0) / 1400);
+      var target = h * k;
+      ctx2.save();
+      ctx2.globalCompositeOperation = "destination-out";
+      ctx2.globalAlpha = 0.6;
+      ctx2.lineWidth = 34 * dpr;
+      ctx2.lineCap = "round";
+      for (var y = done; y < target; y += 10 * dpr) {
+        ctx2.beginPath();
+        ctx2.moveTo(-20, y);
+        ctx2.lineTo(w + 20, y + 10 * dpr);
+        ctx2.stroke();
+      }
+      ctx2.restore();
+      done = target;
+      if (k < 1) requestAnimationFrame(step);
+      else {
+        ctx2.clearRect(0, 0, w, h);
+        try { localStorage.removeItem(boardKey()); } catch (e) {}
+        cleaning = false;
+      }
+    }
+    requestAnimationFrame(step);
+  }
+
+  function openBoard() {
+    board.classList.add("show");
+    board.setAttribute("aria-hidden", "false");
+    document.body.classList.add("papered");
+    fitCanvas();
+    loadBoard();
+  }
+  function closeBoard() {
+    saveBoard();
+    board.classList.remove("show");
+    board.setAttribute("aria-hidden", "true");
+    if (!notesPanel.classList.contains("show")) document.body.classList.remove("papered");
+  }
+
+  document.getElementById("boardBtn").addEventListener("click", openBoard);
+  document.getElementById("boardClose").addEventListener("click", closeBoard);
+  document.getElementById("boardClean").addEventListener("click", rubClean);
+  window.addEventListener("resize", function () {
+    if (!board.classList.contains("show")) return;
+    var data = cvs.toDataURL("image/png");
+    fitCanvas();
+    var img = new Image();
+    img.onload = function () { ctx2.drawImage(img, 0, 0, cvs.width, cvs.height); };
+    img.src = data;
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key !== "Escape") return;
+    if (board.classList.contains("show")) closeBoard();
+    else if (notesPanel.classList.contains("show")) closeNotes();
+  });
+  window.PM_NOTES = { render: renderNotes, key: noteKey };
 })();
 </script>
 </body>
