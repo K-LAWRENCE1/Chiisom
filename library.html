@@ -87,21 +87,29 @@
 <div class="notes" id="notes" aria-hidden="true">
   <div class="notes-bar">
     <span class="notes-where" id="notesWhere"></span>
-    <button class="reader-close" type="button" id="notesCodeBtn">Save code</button>
+    <button class="reader-close" type="button" id="notesBoardBtn">&#9998; Rehearse</button>
     <button class="reader-close" type="button" id="notesClose">Close</button>
   </div>
   <div class="notes-body">
-    <div class="note-code" id="noteCode">
-      <p class="note-code-hint" id="noteCodeHint">Save this code somewhere safe — WhatsApp it to yourself. Paste it on another phone to bring every note back.</p>
-      <textarea id="noteCodeText" spellcheck="false" placeholder="Your code appears here — or paste a code you saved before."></textarea>
-      <div class="note-code-row">
-        <button class="btn" type="button" id="noteCodeCopy">Copy code</button>
-        <button class="btn ghost" type="button" id="noteCodeLoad">Load from code</button>
-      </div>
-    </div>
     <button class="note-add" type="button" id="noteAdd">+ Add note</button>
+    <button class="font-pick" type="button" id="fontToggle" aria-expanded="false">
+      <span class="font-pick-label">Font</span>
+      <b id="fontNow">Noteworthy</b>
+      <span class="caret">&#9662;</span>
+    </button>
     <div class="note-fonts" id="noteFonts"></div>
     <div class="note-list" id="noteList"></div>
+    <div class="note-code" id="noteCode">
+      <button class="code-toggle" type="button" id="noteCodeBtn">Save my notes as a code</button>
+      <div class="code-inner">
+        <p class="note-code-hint" id="noteCodeHint">Save this code somewhere safe — WhatsApp it to yourself. Paste it on another phone to bring every note back.</p>
+        <textarea id="noteCodeText" spellcheck="false" placeholder="Your code appears here — or paste a code you saved before."></textarea>
+        <div class="note-code-row">
+          <button class="btn" type="button" id="noteCodeCopy">Copy code</button>
+          <button class="btn ghost" type="button" id="noteCodeLoad">Load from code</button>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -737,6 +745,7 @@
       card.appendChild(ta);
       noteList.appendChild(card);
     });
+    if (codeBox && codeBox.classList.contains("open")) refreshCode();
   }
 
   function openNotes() {
@@ -802,13 +811,19 @@
     } catch (e) { return null; }
   }
 
-  document.getElementById("notesCodeBtn").addEventListener("click", function () {
+  var codeBtn = document.getElementById("noteCodeBtn");
+  function refreshCode() {
     var code = packNotes();
     codeText.value = code;
     codeHint.textContent = code
       ? "This code holds every note on this device. Send it to yourself on WhatsApp so a cleared browser cannot take them."
-      : "No notes saved yet. Add a note first, then come back for the code.";
-    codeBox.classList.toggle("open", true);
+      : "No notes written yet. Type something on a note page above, then open this again — the code appears here.";
+    return code;
+  }
+  codeBtn.addEventListener("click", function () {
+    var open = codeBox.classList.toggle("open");
+    codeBtn.classList.toggle("on", open);
+    if (open) refreshCode();
   });
 
   document.getElementById("noteCodeCopy").addEventListener("click", function () {
@@ -918,6 +933,11 @@
     Array.prototype.forEach.call(fontBox.children, function (b) {
       b.classList.toggle("on", b.getAttribute("data-hand") === hand.id);
     });
+    var now = document.getElementById("fontNow");
+    now.textContent = hand.name;
+    if (hand.css) now.style.fontFamily = hand.css; else now.style.fontFamily = "";
+    now.style.fontWeight = hand.weight || "700";
+    now.style.fontStyle = hand.style || "normal";
     try { localStorage.setItem("pm_note_font", hand.id); } catch (e) {}
   }
 
@@ -936,6 +956,18 @@
     fontBox.appendChild(chip);
   });
   applyHand(savedHand);
+
+  /* the font list is long, so it drops down and scrolls instead of
+     running off the side of the phone where nobody can find it */
+  var fontToggle = document.getElementById("fontToggle");
+  function setFontsOpen(open) {
+    fontBox.classList.toggle("open", open);
+    fontToggle.classList.toggle("open", open);
+    fontToggle.setAttribute("aria-expanded", open ? "true" : "false");
+  }
+  fontToggle.addEventListener("click", function () {
+    setFontsOpen(!fontBox.classList.contains("open"));
+  });
 
   /* ── rehearsal: a sheet of rough paper, a pen, a pencil, a rubber ──
      The rubber does not clear in one tap: every pass lifts a little of
@@ -1163,7 +1195,9 @@
     board.classList.add("show");
     board.setAttribute("aria-hidden", "false");
     document.body.classList.add("papered");
-    setDrawer(false);
+    /* open with the pens and colours already showing, so nothing has to
+       be hunted for; the arrow still folds them away */
+    setDrawer(true);
     refreshHint();
     if (!tool) pickTool("pen", document.querySelector('.board-tools .tool[data-tool="pen"]'));
     fitCanvas();
@@ -1177,6 +1211,10 @@
   }
 
   document.getElementById("boardBtn").addEventListener("click", openBoard);
+  document.getElementById("notesBoardBtn").addEventListener("click", function () {
+    closeNotes();
+    openBoard();
+  });
   document.getElementById("boardClose").addEventListener("click", closeBoard);
   document.getElementById("boardClean").addEventListener("click", rubClean);
   window.addEventListener("resize", function () {
