@@ -31,18 +31,49 @@
 
   <section class="block">
     <div class="wrap">
+      <div class="lib-search">
+        <input id="libSearch" type="search" placeholder="Search a subject or a topic — e.g. indices, photosynthesis, tenses" autocomplete="off">
+        <span class="lib-search-count" id="libSearchCount"></span>
+      </div>
+      <div class="lib-results" id="libResults"></div>
       <div class="shelf" id="shelf"></div>
     </div>
   </section>
 </main>
 
+<div class="opener" id="opener" aria-hidden="true">
+  <div class="opener-stage">
+    <div class="o-book">
+      <div class="o-back"></div>
+      <div class="o-block"></div>
+      <div class="o-pages">
+        <i class="o-page"></i><i class="o-page"></i><i class="o-page"></i>
+        <i class="o-page"></i><i class="o-page"></i><i class="o-page"></i>
+      </div>
+      <div class="o-cover">
+        <span class="o-kicker"></span>
+        <span class="o-name"></span>
+        <span class="o-mark">Learnence</span>
+      </div>
+    </div>
+    <p class="o-hint">opening the book&hellip;</p>
+  </div>
+</div>
+
 <div class="reader" id="reader" aria-hidden="true">
   <div class="reader-bar">
     <button class="reader-close" type="button" id="readerClose">Close book</button>
+    <button class="reader-close" type="button" id="soundToggle">Sound on</button>
     <span class="reader-title" id="readerTitle"></span>
   </div>
   <div class="reader-body">
-    <nav class="reader-nav" id="readerNav"></nav>
+    <nav class="reader-nav" id="readerNav">
+      <div class="reader-search">
+        <input id="topicSearch" type="search" placeholder="Search topics in this subject" autocomplete="off" aria-label="Search topics in this subject">
+        <span class="reader-search-count" id="topicCount"></span>
+      </div>
+      <div class="reader-tabs" id="readerTabs"></div>
+    </nav>
     <article class="reader-page" id="readerPage"></article>
   </div>
 </div>
@@ -67,11 +98,17 @@
   var reader = document.getElementById("reader");
   var page = document.getElementById("readerPage");
   var nav = document.getElementById("readerNav");
+  var tabsEl = document.getElementById("readerTabs");
+  var topicSearch = document.getElementById("topicSearch");
+  var topicCount = document.getElementById("topicCount");
   var titleEl = document.getElementById("readerTitle");
+  var opener = document.getElementById("opener");
   var books = window.PM_BOOKS || [];
   var current = null;
+  var pending = null;
 
   books.forEach(function (book) {
+    var notes = book.chapters.filter(function (c) { return c.body && c.body.length; }).length;
     var btn = document.createElement("button");
     btn.type = "button";
     btn.className = "book";
@@ -81,46 +118,194 @@
         '<span class="book-face">' +
           '<span class="book-kicker">' + book.level + "</span>" +
           '<span class="book-name">' + book.title + "</span>" +
-          '<span class="book-count">' + book.chapters.length + " chapters</span>" +
+          '<span class="book-count">' + book.chapters.length + " topics \u00b7 " +
+            (notes === book.chapters.length ? "all notes written" : notes + " with notes") + "</span>" +
         "</span>" +
       "</span>";
     btn.addEventListener("click", function () { open(book, btn); });
     shelf.appendChild(btn);
   });
 
-  function open(book, btn) {
+  /* ── the paper sound: made with the Web Audio API so it needs no audio file ── */
+  var ac = null, noiseBuf = null, soundOn = localStorage.getItem("pm_sound") !== "0";
+
+  function audio() {
+    if (!soundOn) return null;
+    var C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return null;
+    if (!ac) { try { ac = new C(); } catch (e) { return null; } }
+    if (ac.state === "suspended") { try { ac.resume(); } catch (e) {} }
+    return ac;
+  }
+  function noiseBuffer(ctx) {
+    if (noiseBuf) return noiseBuf;
+    var len = Math.floor(ctx.sampleRate * 1.5);
+    noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    var d = noiseBuf.getChannelData(0);
+    for (var i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return noiseBuf;
+  }
+  /* one sheet of paper sliding: filtered noise with a fast rise and a soft tail */
+  function rustle(level) {
+    var ctx = audio(); if (!ctx) return;
+    var src = ctx.createBufferSource(); src.buffer = noiseBuffer(ctx);
+    src.playbackRate.value = 0.85 + Math.random() * 0.4;
+    var band = ctx.createBiquadFilter(); band.type = "bandpass";
+    band.frequency.value = 1700 + Math.random() * 1500; band.Q.value = 0.9;
+    var hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 800;
+    var g = ctx.createGain(); var t = ctx.currentTime;
+    var peak = 0.11 * (level || 1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.04);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+    src.connect(band); band.connect(hp); hp.connect(g); g.connect(ctx.destination);
+    src.start(t); src.stop(t + 0.32);
+  }
+  /* the soft knock of a cover landing open */
+  function thud() {
+    var ctx = audio(); if (!ctx) return;
+    var o = ctx.createOscillator(); o.type = "sine";
+    var g = ctx.createGain(); var t = ctx.currentTime;
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(58, t + 0.18);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+    o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.26);
+  }
+
+  var tabsHay = [];
+
+  function buildTabs(book) {
+    titleEl.textContent = book.title;
+    tabsEl.innerHTML = "";
+    tabsHay = [];
+    topicSearch.value = "";
+    if (topicCount) topicCount.textContent = "";
+    book.chapters.forEach(function (ch, i) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "reader-tab";
+      b.textContent = ch.t;
+      b.addEventListener("click", function () { showChapter(book, i, b, true); });
+      tabsEl.appendChild(b);
+      tabsHay.push((ch.t + " " + (ch.body || []).join(" ")).toLowerCase());
+    });
+  }
+
+  /* The same opening every time a book is picked: the cover swings on its spine,
+     the sheets fan over one after another, then the page settles and you are in. */
+  function open(book) {
     current = book;
-    btn.classList.add("opening");
+    buildTabs(book);
+
+    var cover = opener.querySelector(".o-cover");
+    var sheets = opener.querySelectorAll(".o-page");
+    opener.style.setProperty("--cov", book.colour || "#1B4DE4");
+    opener.querySelector(".o-kicker").textContent = book.level || "";
+    opener.querySelector(".o-name").textContent = book.title;
+
+    cover.classList.remove("open");
+    Array.prototype.forEach.call(sheets, function (s) { s.classList.remove("open"); });
+    opener.classList.add("show");
+    opener.setAttribute("aria-hidden", "false");
+
+    void opener.offsetWidth;   /* let the reset land before the open starts */
+    rustle(0.7);
+    setTimeout(function () { cover.classList.add("open"); rustle(1); }, 130);
+    Array.prototype.forEach.call(sheets, function (sheet, i) {
+      setTimeout(function () {
+        sheet.classList.add("open");
+        if (i % 2 === 0) rustle(0.5);
+      }, 430 + i * 90);
+    });
+    setTimeout(thud, 700);
+
     setTimeout(function () {
+      opener.classList.remove("show");
+      opener.setAttribute("aria-hidden", "true");
       reader.classList.add("show");
       reader.setAttribute("aria-hidden", "false");
       document.body.classList.add("reading");
-      titleEl.textContent = book.title;
-      nav.innerHTML = "";
-      book.chapters.forEach(function (ch, i) {
-        var b = document.createElement("button");
-        b.type = "button";
-        b.className = "reader-tab";
-        b.textContent = ch.t;
-        b.addEventListener("click", function () { showChapter(book, i, b); });
-        nav.appendChild(b);
-      });
-      showChapter(book, 0, nav.firstChild);
-      btn.classList.remove("opening");
-    }, 320);
+      var at = pending == null ? 0 : pending;
+      pending = null;
+      showChapter(book, at, tabsEl.children[at], false);
+    }, 430 + sheets.length * 90 + 560);
   }
 
-  function showChapter(book, i, tab) {
-    Array.prototype.forEach.call(nav.children, function (t) { t.classList.remove("on"); });
+  function showChapter(book, i, tab, animate) {
+    Array.prototype.forEach.call(tabsEl.children, function (t) { t.classList.remove("on"); });
     if (tab) tab.classList.add("on");
+    if (animate) {
+      rustle(0.85);
+      page.classList.add("turning");
+      setTimeout(function () { paint(book, i); }, 185);
+      setTimeout(function () { page.classList.remove("turning"); }, 215);
+    } else {
+      paint(book, i);
+    }
+  }
+
+  function paint(book, i) {
     var ch = book.chapters[i];
     page.innerHTML = "";
     var h = document.createElement("h2");
     h.textContent = ch.t;
     page.appendChild(h);
-    ch.body.forEach(function (p) { var el = document.createElement("p"); el.textContent = p; page.appendChild(el); });
+    if (ch.body && ch.body.length) {
+      ch.body.forEach(function (p) { var el = document.createElement("p"); el.textContent = p; page.appendChild(el); });
+    } else {
+      var note = document.createElement("p");
+      note.className = "soon";
+      note.textContent = "The notes for this topic are still being written. The topic is on the syllabus and is coming in a future update.";
+      page.appendChild(note);
+      var link = document.createElement("a");
+      link.className = "btn ghost";
+      link.href = "practice.html?exam=jamb&subject=" + (book.id === "english" ? "english" : book.id);
+      link.textContent = "Practise questions on it now";
+      page.appendChild(link);
+    }
     page.scrollTop = 0;
   }
+
+  /* filter the topic list as they type — matches the topic name or anything
+     written inside it, so a word from the notes finds its topic too */
+  function filterTopics() {
+    var q = (topicSearch.value || "").trim().toLowerCase();
+    var shown = 0;
+    Array.prototype.forEach.call(tabsEl.children, function (t, i) {
+      var hit = !q || (tabsHay[i] || t.textContent).indexOf(q) > -1;
+      t.style.display = hit ? "" : "none";
+      if (hit) shown++;
+    });
+    if (!q) { topicCount.textContent = ""; return; }
+    topicCount.textContent = shown
+      ? shown + (shown === 1 ? " topic" : " topics")
+      : "no topic matches that yet";
+  }
+
+  topicSearch.addEventListener("input", filterTopics);
+  topicSearch.addEventListener("keydown", function (e) {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    for (var i = 0; i < tabsEl.children.length; i++) {
+      var t = tabsEl.children[i];
+      if (t.style.display !== "none") {
+        t.click();
+        if (t.scrollIntoView) t.scrollIntoView({ block: "nearest", inline: "nearest" });
+        break;
+      }
+    }
+  });
+
+  var soundBtn = document.getElementById("soundToggle");
+  soundBtn.textContent = soundOn ? "Sound on" : "Sound off";
+  soundBtn.addEventListener("click", function () {
+    soundOn = !soundOn;
+    localStorage.setItem("pm_sound", soundOn ? "1" : "0");
+    soundBtn.textContent = soundOn ? "Sound on" : "Sound off";
+    if (soundOn) rustle(0.8);
+  });
 
   document.getElementById("readerClose").addEventListener("click", function () {
     reader.classList.remove("show");
@@ -130,6 +315,65 @@
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape") document.getElementById("readerClose").click();
   });
+
+  /* search across every subject and topic */
+  var index = [];
+  books.forEach(function (book) {
+    book.chapters.forEach(function (ch, i) {
+      index.push({ book: book, i: i, t: ch.t, has: !!(ch.body && ch.body.length) });
+    });
+  });
+
+  var input = document.getElementById("libSearch");
+  var results = document.getElementById("libResults");
+  var counter = document.getElementById("libSearchCount");
+  var shelfBox = document.getElementById("shelf");
+
+  function search() {
+    var q = (input.value || "").trim().toLowerCase();
+    results.innerHTML = "";
+    if (q.length < 2) {
+      results.style.display = "none";
+      shelfBox.style.display = "";
+      counter.textContent = "";
+      return;
+    }
+    var hits = index.filter(function (row) {
+      return row.t.toLowerCase().indexOf(q) > -1 || row.book.title.toLowerCase().indexOf(q) > -1;
+    });
+    results.style.display = "";
+    shelfBox.style.display = "none";
+    counter.textContent = hits.length + (hits.length === 1 ? " match" : " matches");
+
+    if (!hits.length) {
+      var none = document.createElement("p");
+      none.className = "fine";
+      none.textContent = "No topic with that name. Try a shorter word.";
+      results.appendChild(none);
+      return;
+    }
+
+    hits.slice(0, 60).forEach(function (row) {
+      var b = document.createElement("button");
+      b.type = "button";
+      b.className = "lib-hit";
+      var name = document.createElement("span");
+      name.className = "lib-hit-topic";
+      name.textContent = row.t;
+      var meta = document.createElement("span");
+      meta.className = "lib-hit-sub";
+      meta.textContent = row.book.title + (row.has ? "" : " · notes coming");
+      b.appendChild(name);
+      b.appendChild(meta);
+      b.addEventListener("click", function () {
+        pending = row.i;
+        open(row.book);
+      });
+      results.appendChild(b);
+    });
+  }
+
+  input.addEventListener("input", search);
 })();
 </script>
 </body>

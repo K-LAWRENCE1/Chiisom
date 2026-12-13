@@ -17,7 +17,10 @@
       name: "EBUBE LAWRENCE AGHACHUKWU"
     },
     prices: { month: 1500, term: 3000 },
-    freeTotal: 40,
+    freeTotal: 30,
+    // A timed paper is a mock, not the whole bank: this many questions drawn
+    // at random across the exam's subjects, one minute each on the clock.
+    paperSize: 60,
     // Access codes you send after a transfer lands. Add or remove lines here.
     // LW1M- = one month, LW3M- = three months. Never give the same code twice.
     codes: {
@@ -111,7 +114,10 @@
       full: "Unified Tertiary Matriculation Examination",
       tag: "UTME",
       blurb: "Practise the four subjects you registered, one question at a time, with the working shown after every answer.",
-      subjects: ["english", "maths", "physics", "chemistry", "biology", "government", "economics"],
+      subjects: ["english", "maths", "physics", "chemistry", "biology", "agric", "geography",
+                 "government", "economics", "commerce", "accounting", "literature",
+                 "crs", "irs", "history", "civic", "computer", "phe", "techdraw",
+                 "fineart", "homeec", "french", "music", "humanities"],
       minutesPerQ: 1,
       note: "In the real UTME you sit four subjects and answer about 180 questions in roughly two hours. Use these drills to build speed, then move to the timed paper."
     },
@@ -120,7 +126,10 @@
       full: "West African Senior School Certificate Examination",
       tag: "SSCE",
       blurb: "Objective practice across the core SSCE subjects, with the reason behind each answer so the correction sticks.",
-      subjects: ["english", "maths", "biology", "chemistry", "physics", "government", "economics"],
+      subjects: ["english", "maths", "physics", "chemistry", "biology", "agric", "geography",
+                 "government", "economics", "commerce", "accounting", "literature",
+                 "crs", "irs", "history", "civic", "computer", "phe", "techdraw",
+                 "fineart", "homeec", "french", "music", "humanities"],
       minutesPerQ: 1,
       note: "WAEC objectives reward accuracy more than raw speed, so read the options to the end before you choose."
     },
@@ -129,7 +138,10 @@
       full: "National Examinations Council",
       tag: "SSCE",
       blurb: "Same syllabus, same style of questioning as WAEC — useful as a second pass to confirm what you actually know.",
-      subjects: ["english", "maths", "biology", "chemistry", "physics", "government", "economics"],
+      subjects: ["english", "maths", "physics", "chemistry", "biology", "agric", "geography",
+                 "government", "economics", "commerce", "accounting", "literature",
+                 "crs", "irs", "history", "civic", "computer", "phe", "techdraw",
+                 "fineart", "homeec", "french", "music", "humanities"],
       minutesPerQ: 1,
       note: "If you can score well here after practising WAEC, you know the topic and not just the question."
     }
@@ -352,6 +364,20 @@
     m.classList.add("show");
   }
 
+  /* ─────────────────────────  exam year  ───────────────────────── */
+  /* The exam year label flips on its own. From September onward students are
+     already preparing for next year's paper, before that they mean this year's.
+     So the site never shows a stale year, and nobody has to remember to edit it. */
+  function examYear() {
+    var d = new Date();
+    return d.getMonth() >= 8 ? d.getFullYear() + 1 : d.getFullYear();
+  }
+
+  function mountYear() {
+    var nodes = document.querySelectorAll("[data-pm-year]");
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = examYear();
+  }
+
   /* ─────────────────────────  nav  ───────────────────────── */
   function mountNav() {
     var host = document.querySelector("[data-pm-nav]");
@@ -446,7 +472,7 @@
         var s = bank()[sid];
         if (s) merged = merged.concat(s.questions);
       });
-      subject = { name: "Timed paper", questions: merged };
+      subject = { name: "Timed paper", questions: shuffle(merged).slice(0, CONFIG.paperSize) };
       subjectId = "paper";
       if (titleEl) titleEl.textContent = exam.name + " · Timed paper";
     }
@@ -456,7 +482,7 @@
 
     if (limit === 0) {
       host.innerHTML =
-        '<div class="quiz"><h2 class="sec">That is all 40 free questions used</h2>' +
+        '<div class="quiz"><h2 class="sec">That is all ' + CONFIG.freeTotal + " free questions used</h2>" +
         '<p class="sec-sub">You have finished your ' + CONFIG.freeTotal + " free questions. " +
         subject.name + " is waiting behind a plan, along with the rest of the bank and every explanation.</p>" +
         '<div class="btn-row"><a class="btn" href="pricing.html">See plans</a>' +
@@ -511,10 +537,12 @@
         pill = el("span", "pill timer", fmt(Math.max(0, state.remaining)));
         pill.id = "pmTimer";
       } else {
-        pill = el("span", "pill" + (paid ? "" : " timer"),
+        pill = el("span", paid ? "pill" : "pill free",
           paid ? subject.name : "Free · " + freeLeft() + " left");
       }
       top.appendChild(pill);
+      var diff = list[state.idx] && list[state.idx].d;
+      if (diff) top.appendChild(el("span", "pill diff " + diff, diff.charAt(0).toUpperCase() + diff.slice(1)));
       card.appendChild(top);
 
       var bar = el("div", "bar");
@@ -720,9 +748,10 @@
 
       var card = el("div", "card");
       card.appendChild(el("h3", null, exam.name + " timed paper"));
+      var n = Math.min(total, CONFIG.paperSize);
       card.appendChild(el("p", null,
-        total + " questions across " + exam.subjects.filter(function (s) { return b[s]; }).length +
-        " subjects · " + total * exam.minutesPerQ + " minutes. Answers and markings at the end."));
+        n + " questions drawn from " + exam.subjects.filter(function (s) { return b[s]; }).length +
+        " subjects · " + Math.round(n * exam.minutesPerQ) + " minutes. Answers and markings at the end."));
       var a = el("a", "btn", "Start paper");
       a.href = "practice.html?exam=" + examId + "&subject=" + exam.subjects[0] + "&mode=paper";
       card.appendChild(a);
@@ -732,6 +761,7 @@
 
   /* ─────────────────────────  boot  ───────────────────────── */
   function boot() {
+    mountYear();
     mountNav();
     mountExam();
     mountPractice();
